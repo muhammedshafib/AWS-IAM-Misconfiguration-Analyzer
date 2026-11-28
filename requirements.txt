@@ -8,4 +8,3 @@ sqlalchemy
 psycopg[binary]
 pytest
 httpx
-httpx2

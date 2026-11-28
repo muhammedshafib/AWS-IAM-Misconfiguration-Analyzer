@@ -1,69 +1,78 @@
 from fastapi.testclient import TestClient
+
 from app.main import app
 
 
-def test_client():
-    return TestClient(app, base_url="http://127.0.0.1")
+client = TestClient(app)
+
+TEST_API_KEY = "test-only-api-key-12345"
 
 
 def test_health_endpoint_is_public():
-    client = test_client()
-
     response = client.get("/health")
 
     assert response.status_code == 200
+    assert response.json()["status"] == "healthy"
 
 
-def test_rejects_non_local_host():
-    client = test_client()
+def test_api_rejects_missing_key(monkeypatch):
+    monkeypatch.setenv("IAM_API_KEY", TEST_API_KEY)
 
-    response = client.get(
-        "/",
-        headers={"host": "attacker.example"}
-    )
+    response = client.get("/api/scan/latest")
 
-    assert response.status_code == 403
+    assert response.status_code == 401
+    assert response.json()["detail"] == "API key is required."
 
 
-def test_rejects_untrusted_origin():
-    client = test_client()
-
-    response = client.get(
-        "/health",
-        headers={"origin": "https://attacker.example"}
-    )
-
-    assert response.status_code == 403
-
-
-def test_accepts_local_origin():
-    client = test_client()
+def test_api_rejects_invalid_key(monkeypatch):
+    monkeypatch.setenv("IAM_API_KEY", TEST_API_KEY)
 
     response = client.get(
-        "/health",
-        headers={"origin": "http://localhost:5173"}
+        "/api/scan/latest",
+        headers={
+            "X-API-Key": "wrong-key"
+        }
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid API key."
 
 
-def test_scan_requires_aws_credentials():
-    client = test_client()
+def test_api_rejects_when_key_not_configured(monkeypatch):
+    monkeypatch.delenv("IAM_API_KEY", raising=False)
+
+    response = client.get("/api/scan/latest")
+
+    assert response.status_code == 503
+
+
+def test_api_accepts_valid_key(monkeypatch):
+    monkeypatch.setenv("IAM_API_KEY", TEST_API_KEY)
+
+    response = client.get(
+        "/api/scan/latest",
+        headers={
+            "X-API-Key": TEST_API_KEY
+        }
+    )
+
+    # The request passed authentication.
+    # It may return 200 or 404 depending on whether a scan exists
+    # and how your latest-scan route handles an empty database.
+    assert response.status_code in (200, 404)
+
+
+def test_invalid_profile_name_is_rejected(monkeypatch):
+    monkeypatch.setenv("IAM_API_KEY", TEST_API_KEY)
 
     response = client.post(
         "/api/scan/start",
-        json={}
-    )
-
-    assert response.status_code == 422
-
-
-def test_connection_requires_aws_credentials():
-    client = test_client()
-
-    response = client.post(
-        "/api/connection/test",
-        json={}
+        headers={
+            "X-API-Key": TEST_API_KEY
+        },
+        json={
+            "profile_name": "invalid profile name!"
+        }
     )
 
     assert response.status_code == 422

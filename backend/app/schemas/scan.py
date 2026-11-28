@@ -1,6 +1,24 @@
+from pydantic import BaseModel, Field, field_validator
+import re
 
-from app.schemas.connection import AWSConnectionRequest
 
+class ScanRequest(BaseModel):
+    profile_name: str = Field(
+        default="iam-analyzer",
+        min_length=1,
+        max_length=100,
+        pattern=r"^[a-zA-Z0-9_-]+$"
+    )
 
-class ScanRequest(AWSConnectionRequest):
-    pass
+    @field_validator("profile_name")
+    @classmethod
+    def validate_profile_name(cls, value: str) -> str:
+        value = value.strip()
+
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", value):
+            raise ValueError(
+                "Profile name may contain only letters, numbers, "
+                "underscores, and hyphens."
+            )
+
+        return value
