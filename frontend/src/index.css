@@ -1100,3 +1100,35 @@ button:disabled {
     width: 100%;
   }
 }
+
+/* Report download panel */
+
+.report-download-panel {
+  margin-top: 20px;
+}
+
+.report-download-panel .panel-heading p {
+  margin: 6px 0 0;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.report-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.report-download-actions button {
+  min-width: 145px;
+}
+
+@media (max-width: 600px) {
+  .report-download-actions {
+    flex-direction: column;
+  }
+
+  .report-download-actions button {
+    width: 100%;
+  }
+}

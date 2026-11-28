@@ -1,3 +1,4 @@
+import ReportDownload from "../components/ReportDownload";
 import AWSConnectionForm from "../components/AWSConnectionForm";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -192,6 +193,7 @@ export default function Dashboard({ activePage }) {
 
                             {busy ? "Scanning AWS..." : "Start New Scan"}
                         </button>
+                        <ReportDownload scanId={scan?.scan_id} />
                     </section>
 
                     <RiskCard risk={risk} />
@@ -268,6 +270,7 @@ export default function Dashboard({ activePage }) {
                             <span className="eyebrow">SECURITY ANALYSIS</span>
                             <h2>All Security Findings</h2>
                         </div>
+                        <ReportDownload scanId={scan?.scan_id} />
                     </div>
 
                     <FindingFilters
