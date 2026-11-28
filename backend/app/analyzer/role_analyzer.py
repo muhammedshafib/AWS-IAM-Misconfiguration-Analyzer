@@ -1,22 +1,25 @@
-def _as_list(value):
+def as_list(value):
     if value is None:
         return []
-
     return value if isinstance(value, list) else [value]
 
 
-def analyze_roles(roles: list[dict]) -> list[dict]:
+def analyze_roles(roles):
     findings = []
 
     for role in roles:
-        role_name = role.get("role_name", "Unknown")
-        role_arn = role.get("arn")
-        trust_policy = role.get("assume_role_policy_document", {})
+        name = role.get("role_name", "Unknown")
+        arn = role.get("arn")
 
-        statements = _as_list(
-            trust_policy.get("Statement", [])
-            if isinstance(trust_policy, dict)
-            else []
+        trust = (
+            role.get("assume_role_policy_document")
+            or role.get("trust_policy")
+            or {}
+        )
+
+        statements = as_list(
+            trust.get("Statement", [])
+            if isinstance(trust, dict) else []
         )
 
         for statement in statements:
@@ -27,9 +30,9 @@ def analyze_roles(roles: list[dict]) -> list[dict]:
                 continue
 
             principal = statement.get("Principal", {})
-            condition = statement.get("Condition")
+            conditions = statement.get("Condition") or {}
 
-            broad_principal = (
+            broad = (
                 principal == "*"
                 or (
                     isinstance(principal, dict)
@@ -40,38 +43,34 @@ def analyze_roles(roles: list[dict]) -> list[dict]:
                 )
             )
 
-            if broad_principal:
+            if broad:
                 findings.append({
                     "check_id": "broad_role_trust",
-                    "title": "Role trust policy has a wildcard principal",
-                    "severity": "critical" if not condition else "high",
+                    "title": "Role trust policy has wildcard principal",
+                    "severity": "critical" if not conditions else "high",
                     "resource_type": "role",
-                    "resource_name": role_name,
-                    "resource_arn": role_arn,
+                    "resource_name": name,
+                    "resource_arn": arn,
                     "description": (
-                        "The role trust policy allows a wildcard principal. "
-                        "Review the trust relationship and its conditions."
+                        "The trust policy allows a wildcard principal. "
+                        "Review whether unintended principals can assume "
+                        "this role."
                     ),
                     "evidence": {
                         "principal": principal,
-                        "condition_present": bool(condition),
-                        "action": statement.get("Action"),
+                        "conditions": conditions,
                     },
                     "recommendation": (
-                        "Replace wildcard principals with specific trusted "
-                        "AWS accounts, roles, or identity providers. Add "
-                        "appropriate conditions such as external ID or "
-                        "audience restrictions when applicable."
+                        "Replace wildcard principals with explicitly "
+                        "approved accounts, roles or identity providers."
                     ),
                     "status": "open",
                 })
 
-            # A cross-account root principal can delegate trust to
-            # identities in that account. It is not automatically unsafe.
             aws_principals = []
 
             if isinstance(principal, dict):
-                aws_principals = _as_list(principal.get("AWS"))
+                aws_principals = as_list(principal.get("AWS"))
 
             external_accounts = [
                 value for value in aws_principals
@@ -86,50 +85,137 @@ def analyze_roles(roles: list[dict]) -> list[dict]:
                     "title": "Cross-account role trust requires review",
                     "severity": "medium",
                     "resource_type": "role",
-                    "resource_name": role_name,
-                    "resource_arn": role_arn,
+                    "resource_name": name,
+                    "resource_arn": arn,
                     "description": (
-                        "The trust policy references one or more AWS "
-                        "account root principals. This can allow identities "
-                        "in those accounts to assume the role if their own "
-                        "permissions also allow it."
+                        "The role trusts another AWS account. Confirm "
+                        "that this cross-account relationship is intended."
                     ),
                     "evidence": {
-                        "trusted_account_principals": external_accounts,
-                        "condition_present": bool(condition),
+                        "trusted_accounts": external_accounts,
+                        "conditions": conditions,
                     },
                     "recommendation": (
-                        "Confirm that each trusted account is approved. "
-                        "Where possible, trust specific role principals "
-                        "and use suitable external ID or other conditions."
+                        "Prefer specific trusted roles. Require sts:ExternalId "
+                        "for applicable third-party access patterns."
                     ),
                     "status": "open",
                 })
 
-        # Inline role policy review
-        inline_policies = role.get("inline_policies", [])
+            # Confused deputy check: service principals.
+            service_principals = []
 
-        if inline_policies:
+            if isinstance(principal, dict):
+                service_principals = as_list(
+                    principal.get("Service")
+                )
+
+            for service in service_principals:
+                if not isinstance(service, str):
+                    continue
+
+                # These conditions are relevant to many AWS service
+                # integrations, but not universally required.
+                condition_text = str(conditions).lower()
+
+                has_source_arn = "aws:sourcearn" in condition_text
+                has_source_account = "aws:sourceaccount" in condition_text
+
+                if not has_source_arn and not has_source_account:
+                    findings.append({
+                        "check_id": "possible_confused_deputy",
+                        "title": "Service trust may lack confused-deputy protection",
+                        "severity": "medium",
+                        "resource_type": "role",
+                        "resource_name": name,
+                        "resource_arn": arn,
+                        "description": (
+                            f"The role trusts service {service}, but no "
+                            "aws:SourceArn or aws:SourceAccount condition "
+                            "was found. Applicability depends on the service."
+                        ),
+                        "evidence": {
+                            "service_principal": service,
+                            "conditions": conditions,
+                        },
+                        "recommendation": (
+                            "Check the AWS service's confused-deputy "
+                            "guidance and add the appropriate source "
+                            "conditions where supported."
+                        ),
+                        "status": "open",
+                    })
+
+        # Role maximum session duration.
+        duration = role.get("max_session_duration")
+
+        if isinstance(duration, int) and duration > 3600:
+            findings.append({
+                "check_id": "long_role_session_duration",
+                "title": "Role allows sessions longer than one hour",
+                "severity": "low",
+                "resource_type": "role",
+                "resource_name": name,
+                "resource_arn": arn,
+                "description": (
+                    f"The role maximum session duration is {duration} seconds."
+                ),
+                "evidence": {
+                    "max_session_duration_seconds": duration
+                },
+                "recommendation": (
+                    "Use the shortest session duration that meets the "
+                    "workload requirement. Review whether longer sessions "
+                    "are justified."
+                ),
+                "status": "open",
+            })
+
+        # Permission boundary review for delegated roles.
+        boundary = role.get("permissions_boundary")
+
+        if not boundary:
+            findings.append({
+                "check_id": "missing_role_permission_boundary",
+                "title": "Role has no permissions boundary",
+                "severity": "informational",
+                "resource_type": "role",
+                "resource_name": name,
+                "resource_arn": arn,
+                "description": (
+                    "No permissions boundary is attached. This is a "
+                    "review indicator, not automatically a vulnerability."
+                ),
+                "evidence": {},
+                "recommendation": (
+                    "Determine whether this role is delegated to "
+                    "administrators or workload owners. Apply a boundary "
+                    "when required by your governance model."
+                ),
+                "status": "open",
+            })
+
+        # Role inline policy review.
+        inline = role.get("inline_policies", [])
+
+        if inline:
             findings.append({
                 "check_id": "role_inline_policy_review",
                 "title": "Role has inline policies",
                 "severity": "informational",
                 "resource_type": "role",
-                "resource_name": role_name,
-                "resource_arn": role_arn,
-                "description": (
-                    "One or more inline policies are embedded directly "
-                    "in this role."
-                ),
+                "resource_name": name,
+                "resource_arn": arn,
+                "description": "One or more inline policies are attached.",
                 "evidence": {
                     "inline_policy_names": [
-                        policy.get("PolicyName", "Unknown")
-                        for policy in inline_policies
+                        item.get("policy_name", "Unknown")
+                        for item in inline
                     ]
                 },
                 "recommendation": (
-                    "Review the inline policy permissions and consider "
-                    "reusable managed policies where appropriate."
+                    "Review inline permissions and consider reusable "
+                    "managed policies where appropriate."
                 ),
                 "status": "open",
             })

@@ -1,123 +1,64 @@
 from app.utils.aws_helpers import paginate
 
 
-def collect_iam_policies(
-    iam_client,
-    users,
-    roles,
-    groups
-):
+def collect_iam_policies(iam_client, users, roles, groups):
+    attached_arns = set()
 
-    # Collect attached policy ARNs from all resources.
-
-    attached_policy_arns = set()
-
-    for user in users:
-
-        for policy in user["attached_policies"]:
-
-            attached_policy_arns.add(
-                policy["policy_arn"]
-            )
-
-    for role in roles:
-
-        for policy in role["attached_policies"]:
-
-            attached_policy_arns.add(
-                policy["policy_arn"]
-            )
-
-    for group in groups:
-
-        for policy in group["attached_policies"]:
-
-            attached_policy_arns.add(
-                policy["policy_arn"]
-            )
-
-    # Collect customer-managed policies.
-    # Scope=Local means policies created in this account.
+    for entity in users + roles + groups:
+        for policy in entity.get("attached_policies", []):
+            arn = policy.get("PolicyArn") or policy.get("policy_arn")
+            if arn:
+                attached_arns.add(arn)
 
     local_policies = paginate(
         iam_client,
         "list_policies",
-        Scope="Local"
+        Scope="Local",
     )
 
     for policy in local_policies:
+        arn = policy.get("Arn")
+        if arn:
+            attached_arns.add(arn)
 
-        attached_policy_arns.add(
-            policy["Arn"]
-        )
+    collected = []
 
-    collected_policies = []
+    for arn in sorted(attached_arns):
+        response = iam_client.get_policy(PolicyArn=arn)
+        policy = response["Policy"]
 
-    # Retrieve metadata and default policy document.
+        version_id = policy.get("DefaultVersionId")
 
-    for policy_arn in sorted(attached_policy_arns):
+        document = {}
 
-        policy_response = iam_client.get_policy(
-            PolicyArn=policy_arn
-        )
+        if version_id:
+            version_response = iam_client.get_policy_version(
+                PolicyArn=arn,
+                VersionId=version_id,
+            )
+            document = version_response.get(
+                "PolicyVersion", {}
+            ).get("Document", {})
 
-        policy = policy_response["Policy"]
+        collected.append({
+            "policy_name": policy.get("PolicyName"),
+            "PolicyName": policy.get("PolicyName"),
 
-        default_version_id = policy.get(
-            "DefaultVersionId"
-        )
+            "policy_id": policy.get("PolicyId"),
+            "policy_arn": arn,
+            "PolicyArn": arn,
 
-        version_response = iam_client.get_policy_version(
-            PolicyArn=policy_arn,
-            VersionId=default_version_id
-        )
+            "path": policy.get("Path"),
+            "description": policy.get("Description"),
+            "create_date": policy.get("CreateDate"),
+            "update_date": policy.get("UpdateDate"),
 
-        policy_document = version_response[
-            "PolicyVersion"
-        ].get("Document", {})
+            "default_version_id": version_id,
+            "attachment_count": policy.get("AttachmentCount"),
+            "is_attachable": policy.get("IsAttachable"),
 
-        collected_policies.append({
-
-            "policy_name": policy.get(
-                "PolicyName"
-            ),
-
-            "policy_id": policy.get(
-                "PolicyId"
-            ),
-
-            "policy_arn": policy.get(
-                "Arn"
-            ),
-
-            "path": policy.get(
-                "Path"
-            ),
-
-            "description": policy.get(
-                "Description"
-            ),
-
-            "create_date": policy.get(
-                "CreateDate"
-            ),
-
-            "update_date": policy.get(
-                "UpdateDate"
-            ),
-
-            "default_version_id": default_version_id,
-
-            "attachment_count": policy.get(
-                "AttachmentCount"
-            ),
-
-            "is_attachable": policy.get(
-                "IsAttachable"
-            ),
-
-            "policy_document": policy_document
-
+            "policy_document": document,
+            "PolicyDocument": document,
         })
 
-    return collected_policies
+    return collected

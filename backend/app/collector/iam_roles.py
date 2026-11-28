@@ -2,117 +2,75 @@ from app.utils.aws_helpers import paginate
 
 
 def collect_iam_roles(iam_client):
-
-    roles = paginate(
-        iam_client,
-        "list_roles"
-    )
-
+    roles = paginate(iam_client, "list_roles")
     collected_roles = []
 
     for role in roles:
-
         role_name = role["RoleName"]
 
-        # Attached managed policies
-
-        attached_policies = paginate(
+        attached = paginate(
             iam_client,
             "list_attached_role_policies",
-            RoleName=role_name
+            RoleName=role_name,
         )
 
-        # Inline policy names
-
-        inline_policy_names = paginate(
+        inline_names = paginate(
             iam_client,
             "list_role_policies",
-            RoleName=role_name
+            RoleName=role_name,
         )
-
-        # Retrieve inline policy documents
 
         inline_policies = []
 
-        for policy_name in inline_policy_names:
-
-            policy_response = iam_client.get_role_policy(
+        for name in inline_names:
+            response = iam_client.get_role_policy(
                 RoleName=role_name,
-                PolicyName=policy_name
+                PolicyName=name,
             )
 
+            document = response.get("PolicyDocument", {})
+
             inline_policies.append({
-
-                "policy_name": policy_name,
-
-                "document": policy_response.get(
-                    "PolicyDocument", {}
-                )
-
+                "policy_name": name,
+                "PolicyName": name,
+                "document": document,
+                "PolicyDocument": document,
             })
 
-        # Trust relationship
-
-        trust_policy = role.get(
-            "AssumeRolePolicyDocument", {}
-        )
-
-        # Role last used information
-
-        role_last_used = role.get(
-            "RoleLastUsed", {}
-        )
+        trust_policy = role.get("AssumeRolePolicyDocument", {})
+        last_used = role.get("RoleLastUsed", {})
 
         collected_roles.append({
-
             "role_name": role_name,
-
             "role_id": role.get("RoleId"),
-
             "arn": role.get("Arn"),
-
             "path": role.get("Path"),
+            "created_date": role.get("CreateDate"),
+            "description": role.get("Description"),
 
-            "created_date": role.get(
-                "CreateDate"
-            ),
-
-            "description": role.get(
-                "Description"
-            ),
-
-            "max_session_duration": role.get(
-                "MaxSessionDuration"
-            ),
+            "max_session_duration": role.get("MaxSessionDuration"),
 
             "trust_policy": trust_policy,
+            "assume_role_policy_document": trust_policy,
 
-            "last_used_date": role_last_used.get(
-                "LastUsedDate"
-            ),
+            "last_used_date": last_used.get("LastUsedDate"),
+            "last_used_region": last_used.get("Region"),
 
-            "last_used_region": role_last_used.get(
-                "Region"
+            "permissions_boundary": role.get(
+                "PermissionsBoundary"
             ),
 
             "attached_policies": [
-
                 {
-                    "policy_name": policy.get(
-                        "PolicyName"
-                    ),
-
-                    "policy_arn": policy.get(
-                        "PolicyArn"
-                    )
+                    "policy_name": item.get("PolicyName"),
+                    "PolicyName": item.get("PolicyName"),
+                    "policy_arn": item.get("PolicyArn"),
+                    "PolicyArn": item.get("PolicyArn"),
                 }
-
-                for policy in attached_policies
-
+                for item in attached
             ],
 
-            "inline_policies": inline_policies
-
+            "inline_policies": inline_policies,
         })
 
     return collected_roles

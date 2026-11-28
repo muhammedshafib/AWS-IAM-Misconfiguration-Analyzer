@@ -2,136 +2,74 @@ from app.utils.aws_helpers import paginate
 
 
 def collect_iam_groups(iam_client):
-
-    groups = paginate(
-        iam_client,
-        "list_groups"
-    )
-
+    groups = paginate(iam_client, "list_groups")
     collected_groups = []
 
     for group in groups:
-
         group_name = group["GroupName"]
 
-        # Retrieve group details and members.
-        # GetGroup supports pagination using Marker.
+        members = paginate(
+            iam_client,
+            "get_group",
+            GroupName=group_name,
+            result_key="Users",
+        )
 
-        members = []
-        marker = None
-
-        while True:
-
-            params = {
-                "GroupName": group_name
-            }
-
-            if marker:
-                params["Marker"] = marker
-
-            response = iam_client.get_group(
-                **params
-            )
-
-            members.extend(
-                response.get("Users", [])
-            )
-
-            if not response.get("IsTruncated"):
-                break
-
-            marker = response.get("Marker")
-
-            if not marker:
-                break
-
-        # Attached policies
-
-        attached_policies = paginate(
+        attached = paginate(
             iam_client,
             "list_attached_group_policies",
-            GroupName=group_name
+            GroupName=group_name,
         )
 
-        # Inline policy names
-
-        inline_policy_names = paginate(
+        inline_names = paginate(
             iam_client,
             "list_group_policies",
-            GroupName=group_name
+            GroupName=group_name,
         )
-
-        # Inline policy documents
 
         inline_policies = []
 
-        for policy_name in inline_policy_names:
-
-            policy_response = iam_client.get_group_policy(
+        for name in inline_names:
+            response = iam_client.get_group_policy(
                 GroupName=group_name,
-                PolicyName=policy_name
+                PolicyName=name,
             )
 
+            document = response.get("PolicyDocument", {})
+
             inline_policies.append({
-
-                "policy_name": policy_name,
-
-                "document": policy_response.get(
-                    "PolicyDocument", {}
-                )
-
+                "policy_name": name,
+                "PolicyName": name,
+                "document": document,
+                "PolicyDocument": document,
             })
 
         collected_groups.append({
-
             "group_name": group_name,
-
             "group_id": group.get("GroupId"),
-
             "arn": group.get("Arn"),
-
             "path": group.get("Path"),
-
-            "created_date": group.get(
-                "CreateDate"
-            ),
+            "created_date": group.get("CreateDate"),
 
             "users": [
-
                 {
-                    "user_name": member.get(
-                        "UserName"
-                    ),
-
-                    "user_id": member.get(
-                        "UserId"
-                    )
-
+                    "user_name": member.get("UserName"),
+                    "user_id": member.get("UserId"),
                 }
-
                 for member in members
-
             ],
 
             "attached_policies": [
-
                 {
-                    "policy_name": policy.get(
-                        "PolicyName"
-                    ),
-
-                    "policy_arn": policy.get(
-                        "PolicyArn"
-                    )
-
+                    "policy_name": item.get("PolicyName"),
+                    "PolicyName": item.get("PolicyName"),
+                    "policy_arn": item.get("PolicyArn"),
+                    "PolicyArn": item.get("PolicyArn"),
                 }
-
-                for policy in attached_policies
-
+                for item in attached
             ],
 
-            "inline_policies": inline_policies
-
+            "inline_policies": inline_policies,
         })
 
     return collected_groups

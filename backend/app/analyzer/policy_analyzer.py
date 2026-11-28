@@ -10,72 +10,36 @@ PRIVILEGE_ESCALATION_ACTIONS = {
     "iam:putuserpolicy",
     "iam:putrolepolicy",
     "iam:putgrouppolicy",
-    "iam:passrole",
+    "iam:updaterole",
+    "iam:updateassumerolepolicy",
     "iam:createaccesskey",
+    "iam:createloginprofile",
     "iam:updateloginprofile",
     "iam:addusertogroup",
+    "iam:passrole",
 }
 
 
-def _as_list(value: Any) -> list:
+def as_list(value):
     if value is None:
         return []
-
-    if isinstance(value, list):
-        return value
-
-    return [value]
+    return value if isinstance(value, list) else [value]
 
 
-def _get_statements(policy_document: Any) -> list[dict]:
-    if not isinstance(policy_document, dict):
-        return []
-
-    return [
-        statement
-        for statement in _as_list(
-            policy_document.get("Statement")
-        )
-        if isinstance(statement, dict)
-    ]
-
-
-def _get_actions(statement: dict) -> list[str]:
-    return [
-        str(action).lower()
-        for action in _as_list(statement.get("Action"))
-        if action is not None
-    ]
-
-
-def _get_resources(statement: dict) -> list[str]:
-    return [
-        str(resource)
-        for resource in _as_list(statement.get("Resource"))
-        if resource is not None
-    ]
-
-
-def _make_finding(
-    check_id: str,
-    title: str,
-    severity: str,
-    entity_type: str,
-    entity: dict,
-    policy_name: str,
-    description: str,
-    evidence: dict,
-    recommendation: str,
-) -> dict:
+def make_finding(check_id, title, severity, entity_type,
+                 entity, policy_name, description, evidence,
+                 recommendation):
     return {
         "check_id": check_id,
         "title": title,
         "severity": severity,
         "resource_type": entity_type,
-        "resource_name": entity.get("user_name")
-        or entity.get("role_name")
-        or entity.get("group_name")
-        or "Unknown",
+        "resource_name": (
+            entity.get("user_name")
+            or entity.get("role_name")
+            or entity.get("group_name")
+            or "Unknown"
+        ),
         "resource_arn": entity.get("arn"),
         "description": description,
         "evidence": {
@@ -88,210 +52,200 @@ def _make_finding(
 
 
 def analyze_policy_document(
-    policy_document: dict,
-    entity_type: str,
-    entity: dict,
-    policy_name: str,
-) -> list[dict]:
-
+    policy_document,
+    entity_type,
+    entity,
+    policy_name,
+):
     findings = []
 
-    for statement in _get_statements(policy_document):
-        # Ignore Deny statements: they do not grant permissions.
+    if not isinstance(policy_document, dict):
+        return findings
+
+    statements = as_list(policy_document.get("Statement"))
+
+    for statement in statements:
+        if not isinstance(statement, dict):
+            continue
+
         if str(statement.get("Effect", "")).lower() != "allow":
             continue
 
-        actions = _get_actions(statement)
-        resources = _get_resources(statement)
-        conditions = statement.get("Condition")
+        actions = [
+            str(item).lower()
+            for item in as_list(statement.get("Action"))
+        ]
 
-        if not actions:
-            continue
+        resources = [
+            str(item)
+            for item in as_list(statement.get("Resource"))
+        ]
 
-        # 1. Broad wildcard permissions
+        conditions = statement.get("Condition") or {}
+
+        # Detect NotAction / NotResource separately.
+        if "NotAction" in statement or "NotResource" in statement:
+            findings.append(make_finding(
+                "not_action_not_resource",
+                "IAM policy uses NotAction or NotResource",
+                "high",
+                entity_type,
+                entity,
+                policy_name,
+                "This Allow statement uses a negated action or resource "
+                "scope. Its effective permissions require careful review.",
+                {
+                    "not_action": statement.get("NotAction"),
+                    "not_resource": statement.get("NotResource"),
+                    "resource": resources,
+                    "condition": conditions,
+                },
+                "Review the effective permission set and replace broad "
+                "negated statements with explicit least-privilege grants.",
+            ))
+
+        # Wildcard actions.
         wildcard_actions = [
             action for action in actions
             if action == "*" or action.endswith(":*")
         ]
 
         if wildcard_actions:
-            is_full_admin_pattern = (
+            full_admin = (
                 "*" in wildcard_actions
                 and "*" in resources
                 and not conditions
             )
 
-            findings.append(
-                _make_finding(
-                    check_id="wildcard_permissions",
-                    title="Wildcard permissions detected",
-                    severity="critical" if is_full_admin_pattern else "high",
-                    entity_type=entity_type,
-                    entity=entity,
-                    policy_name=policy_name,
-                    description=(
-                        "The policy contains an Allow statement with "
-                        "wildcard actions. The actual risk depends on "
-                        "resource scope, conditions, and other controls."
-                    ),
-                    evidence={
-                        "actions": wildcard_actions,
-                        "resources": resources,
-                        "condition_present": bool(conditions),
-                    },
-                    recommendation=(
-                        "Replace wildcard actions with only the specific "
-                        "actions required. Restrict resources and add "
-                        "appropriate conditions."
-                    ),
-                )
-            )
+            findings.append(make_finding(
+                "wildcard_permissions",
+                "Wildcard IAM permissions detected",
+                "critical" if full_admin else "high",
+                entity_type,
+                entity,
+                policy_name,
+                "An Allow statement grants wildcard actions. Review "
+                "resource scope and conditions to determine the impact.",
+                {
+                    "actions": wildcard_actions,
+                    "resources": resources,
+                    "condition": conditions,
+                },
+                "Replace wildcard permissions with specific required "
+                "actions and resource ARNs.",
+            ))
 
-        # 2. Broad administrative permissions
+        # Administrator-level access.
         if "*" in actions and "*" in resources and not conditions:
-            findings.append(
-                _make_finding(
-                    check_id="administrator_access",
-                    title="Broad administrator-level access",
-                    severity="critical",
-                    entity_type=entity_type,
-                    entity=entity,
-                    policy_name=policy_name,
-                    description=(
-                        "An Allow statement grants all actions on all "
-                        "resources without a statement-level condition."
-                    ),
-                    evidence={
-                        "actions": actions,
-                        "resources": resources,
-                    },
-                    recommendation=(
-                        "Remove unrestricted administrative access unless "
-                        "it is explicitly required. Apply least privilege "
-                        "and separate administrative roles."
-                    ),
-                )
-            )
+            findings.append(make_finding(
+                "administrator_access",
+                "Unrestricted administrator-level access",
+                "critical",
+                entity_type,
+                entity,
+                policy_name,
+                "The statement allows all actions on all resources "
+                "without a condition.",
+                {
+                    "actions": actions,
+                    "resources": resources,
+                },
+                "Remove unrestricted access where it is not required. "
+                "Use a controlled administrative role.",
+            ))
 
-        # 3. Potential privilege-escalation permissions
-        risky_actions = [
+        # Privilege escalation.
+        risky = [
             action for action in actions
             if action in PRIVILEGE_ESCALATION_ACTIONS
         ]
 
-        if risky_actions:
-            findings.append(
-                _make_finding(
-                    check_id="privilege_escalation",
-                    title="Potential privilege-escalation permissions",
-                    severity="high",
-                    entity_type=entity_type,
-                    entity=entity,
-                    policy_name=policy_name,
-                    description=(
-                        "The policy grants IAM permissions that can be "
-                        "involved in privilege escalation. This is a "
-                        "potential risk, not proof of an exploitable path."
-                    ),
-                    evidence={
-                        "risky_actions": risky_actions,
-                        "resources": resources,
-                        "condition_present": bool(conditions),
-                    },
-                    recommendation=(
-                        "Review each permission, restrict resource scope, "
-                        "and use conditions and permission boundaries where "
-                        "appropriate. Validate escalation paths separately."
-                    ),
-                )
-            )
+        if risky:
+            findings.append(make_finding(
+                "privilege_escalation",
+                "Potential IAM privilege-escalation permissions",
+                "high",
+                entity_type,
+                entity,
+                policy_name,
+                "The policy allows IAM actions that may enable a principal "
+                "to modify permissions, credentials, group membership, "
+                "or role trust relationships.",
+                {
+                    "risky_actions": risky,
+                    "resources": resources,
+                    "condition": conditions,
+                },
+                "Restrict these actions to approved resources. Review "
+                "whether the principal can use them to obtain additional "
+                "permissions.",
+            ))
 
-        # 4. PassRole with broad resource scope
+        # PassRole.
         if "iam:passrole" in actions:
-            broad_resource = (
-                not resources
-                or "*" in resources
-            )
+            broad = not resources or "*" in resources
 
-            findings.append(
-                _make_finding(
-                    check_id="passrole_permissions",
-                    title="PassRole permission requires review",
-                    severity="high" if broad_resource else "medium",
-                    entity_type=entity_type,
-                    entity=entity,
-                    policy_name=policy_name,
-                    description=(
-                        "The policy allows iam:PassRole. Broad resource "
-                        "scope can allow a principal to pass roles that "
-                        "should not be available to it."
-                    ),
-                    evidence={
-                        "action": "iam:PassRole",
-                        "resources": resources,
-                        "broad_resource_scope": broad_resource,
-                        "condition_present": bool(conditions),
-                    },
-                    recommendation=(
-                        "Limit iam:PassRole to explicitly approved role "
-                        "ARNs. Use iam:PassedToService conditions where "
-                        "appropriate and review the permissions of the "
-                        "roles being passed."
-                    ),
-                )
-            )
+            findings.append(make_finding(
+                "passrole_permissions",
+                "iam:PassRole permission requires review",
+                "high" if broad else "medium",
+                entity_type,
+                entity,
+                policy_name,
+                "The principal can pass an IAM role to an AWS service. "
+                "The risk depends on the roles and services it can pass.",
+                {
+                    "resources": resources,
+                    "condition": conditions,
+                    "broad_resource_scope": broad,
+                },
+                "Restrict PassRole to specific role ARNs and use "
+                "iam:PassedToService conditions where appropriate.",
+            ))
 
     return findings
 
 
-def analyze_entity_policies(
-    entity_type: str,
-    entity: dict,
-    managed_policies: dict[str, dict],
-) -> list[dict]:
-
+def analyze_entity_policies(entity_type, entity, managed_policies):
     findings = []
 
-    # Attached managed policies
-    for attached_policy in entity.get("attached_policies", []):
-        policy_arn = attached_policy.get("PolicyArn")
+    for attached in entity.get("attached_policies", []):
+        arn = attached.get("PolicyArn") or attached.get("policy_arn")
+        policy = managed_policies.get(arn, {})
 
-        policy_data = managed_policies.get(policy_arn, {})
-        document = policy_data.get("PolicyDocument")
+        document = (
+            policy.get("PolicyDocument")
+            or policy.get("policy_document")
+        )
 
         if document:
-            policy_name = (
-                policy_data.get("PolicyName")
-                or attached_policy.get("PolicyName")
+            name = (
+                policy.get("PolicyName")
+                or policy.get("policy_name")
+                or attached.get("PolicyName")
+                or attached.get("policy_name")
                 or "Managed policy"
             )
 
-            findings.extend(
-                analyze_policy_document(
-                    document,
-                    entity_type,
-                    entity,
-                    policy_name,
-                )
-            )
+            findings.extend(analyze_policy_document(
+                document, entity_type, entity, name
+            ))
 
-    # Inline policies
-    for inline_policy in entity.get("inline_policies", []):
-        document = inline_policy.get("PolicyDocument")
+    for inline in entity.get("inline_policies", []):
+        document = (
+            inline.get("PolicyDocument")
+            or inline.get("document")
+        )
 
         if document:
-            policy_name = inline_policy.get(
-                "PolicyName",
-                "Inline policy"
+            name = (
+                inline.get("PolicyName")
+                or inline.get("policy_name")
+                or "Inline policy"
             )
 
-            findings.extend(
-                analyze_policy_document(
-                    document,
-                    entity_type,
-                    entity,
-                    policy_name,
-                )
-            )
+            findings.extend(analyze_policy_document(
+                document, entity_type, entity, name
+            ))
 
     return findings

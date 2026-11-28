@@ -6,42 +6,32 @@ from app.analyzer.role_analyzer import analyze_roles
 from app.analyzer.access_key_analyzer import analyze_access_keys
 
 
-def _build_policy_map(policies) -> dict:
-    """
-    Convert collected managed policies into:
-    {
-        "policy ARN": {
-            "PolicyName": "...",
-            "PolicyDocument": {...}
-        }
-    }
-    """
-    if isinstance(policies, dict):
-        policy_items = list(policies.values())
-    elif isinstance(policies, list):
-        policy_items = policies
-    else:
-        policy_items = []
-
+def build_policy_map(policies):
     policy_map = {}
 
-    for policy in policy_items:
+    for policy in policies or []:
         if not isinstance(policy, dict):
             continue
 
-        arn = policy.get("PolicyArn") or policy.get("arn")
+        arn = policy.get("PolicyArn") or policy.get("policy_arn")
 
         if arn:
-            policy_map[arn] = policy
+            policy_map[arn] = {
+                **policy,
+                "PolicyName": (
+                    policy.get("PolicyName")
+                    or policy.get("policy_name")
+                ),
+                "PolicyDocument": (
+                    policy.get("PolicyDocument")
+                    or policy.get("policy_document")
+                ),
+            }
 
     return policy_map
 
 
-def _assign_finding_ids(findings: list[dict]) -> list[dict]:
-    """
-    Create stable IDs so the same finding has the same ID
-    when the same scan evidence is analysed again.
-    """
+def assign_finding_ids(findings):
     for finding in findings:
         identity = "|".join([
             finding.get("check_id", ""),
@@ -59,12 +49,7 @@ def _assign_finding_ids(findings: list[dict]) -> list[dict]:
     return findings
 
 
-def analyze_scan_data(scan_data: dict) -> dict:
-    """
-    Analyse the output returned by IAMCollector.collect_all().
-    This function does not make AWS API calls.
-    """
-
+def analyze_scan_data(scan_data):
     data = scan_data.get("data", {})
 
     users = data.get("users", [])
@@ -73,48 +58,29 @@ def analyze_scan_data(scan_data: dict) -> dict:
     access_keys = data.get("access_keys", [])
     policies = data.get("policies", [])
 
-    managed_policy_map = _build_policy_map(policies)
+    policy_map = build_policy_map(policies)
 
     findings = []
 
-    # 1. User-level checks
     findings.extend(analyze_users(users))
-
-    # 2. Role trust policy and inline policy checks
     findings.extend(analyze_roles(roles))
-
-    # 3. Access-key checks
     findings.extend(analyze_access_keys(access_keys))
 
-    # 4. Managed and inline policy permission checks
-    for user in users:
-        findings.extend(
-            analyze_entity_policies(
-                "user",
-                user,
-                managed_policy_map,
+    for entity_type, entities in [
+        ("user", users),
+        ("role", roles),
+        ("group", groups),
+    ]:
+        for entity in entities:
+            findings.extend(
+                analyze_entity_policies(
+                    entity_type,
+                    entity,
+                    policy_map,
+                )
             )
-        )
 
-    for role in roles:
-        findings.extend(
-            analyze_entity_policies(
-                "role",
-                role,
-                managed_policy_map,
-            )
-        )
-
-    for group in groups:
-        findings.extend(
-            analyze_entity_policies(
-                "group",
-                group,
-                managed_policy_map,
-            )
-        )
-
-    findings = _assign_finding_ids(findings)
+    findings = assign_finding_ids(findings)
 
     severity_counts = {
         "critical": 0,
@@ -125,7 +91,9 @@ def analyze_scan_data(scan_data: dict) -> dict:
     }
 
     for finding in findings:
-        severity = finding.get("severity", "informational").lower()
+        severity = finding.get(
+            "severity", "informational"
+        ).lower()
 
         if severity in severity_counts:
             severity_counts[severity] += 1
@@ -140,7 +108,7 @@ def analyze_scan_data(scan_data: dict) -> dict:
                 "roles": len(roles),
                 "groups": len(groups),
                 "access_keys": len(access_keys),
-                "managed_policies": len(managed_policy_map),
+                "managed_policies": len(policy_map),
             },
         },
         "findings": findings,

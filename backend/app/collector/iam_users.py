@@ -2,122 +2,81 @@ from app.utils.aws_helpers import paginate
 
 
 def collect_iam_users(iam_client):
-
-    users = paginate(
-        iam_client,
-        "list_users"
-    )
-
+    users = paginate(iam_client, "list_users")
     collected_users = []
 
     for user in users:
-
         username = user["UserName"]
-
-        # Collect MFA devices
 
         mfa_devices = paginate(
             iam_client,
             "list_mfa_devices",
-            UserName=username
+            UserName=username,
         )
 
-        # Collect attached managed policies
-
-        attached_policies = paginate(
+        attached = paginate(
             iam_client,
             "list_attached_user_policies",
-            UserName=username
+            UserName=username,
         )
 
-        # Collect inline policy names
-
-        inline_policy_names = paginate(
+        inline_names = paginate(
             iam_client,
             "list_user_policies",
-            UserName=username
+            UserName=username,
         )
-
-        # Collect inline policy documents
 
         inline_policies = []
 
-        for policy_name in inline_policy_names:
-
-            policy_response = iam_client.get_user_policy(
+        for name in inline_names:
+            response = iam_client.get_user_policy(
                 UserName=username,
-                PolicyName=policy_name
+                PolicyName=name,
             )
 
             inline_policies.append({
-                "policy_name": policy_name,
-                "document": policy_response.get(
-                    "PolicyDocument", {}
-                )
+                "policy_name": name,
+                "PolicyName": name,
+                "document": response.get("PolicyDocument", {}),
+                "PolicyDocument": response.get("PolicyDocument", {}),
             })
-
-        # Collect group memberships
 
         groups = paginate(
             iam_client,
             "list_groups_for_user",
-            UserName=username
+            UserName=username,
         )
 
         collected_users.append({
-
             "user_name": username,
-
             "user_id": user.get("UserId"),
-
             "arn": user.get("Arn"),
-
             "path": user.get("Path"),
+            "created_date": user.get("CreateDate"),
+            "password_last_used": user.get("PasswordLastUsed"),
 
-            "created_date": user.get(
-                "CreateDate"
-            ),
-
-            "password_last_used": user.get(
-                "PasswordLastUsed"
-            ),
-
-            "mfa_enabled": len(mfa_devices) > 0,
-
-            "mfa_devices": [
-                {
-                    "serial_number": device.get(
-                        "SerialNumber"
-                    ),
-                    "device_type": (
-                        "Virtual" if device.get(
-                            "SerialNumber", ""
-                        ).startswith("arn:aws:iam::")
-                        else "Hardware"
-                    )
-                }
-                for device in mfa_devices
-            ],
+            "mfa_enabled": bool(mfa_devices),
+            "mfa_devices": mfa_devices,
 
             "attached_policies": [
                 {
-                    "policy_name": policy.get(
-                        "PolicyName"
-                    ),
-                    "policy_arn": policy.get(
-                        "PolicyArn"
-                    )
+                    "policy_name": item.get("PolicyName"),
+                    "PolicyName": item.get("PolicyName"),
+                    "policy_arn": item.get("PolicyArn"),
+                    "PolicyArn": item.get("PolicyArn"),
                 }
-                for policy in attached_policies
+                for item in attached
             ],
 
             "inline_policies": inline_policies,
 
             "groups": [
-                group.get("GroupName")
-                for group in groups
-            ]
-
+                {
+                    "group_name": item.get("GroupName"),
+                    "group_id": item.get("GroupId"),
+                }
+                for item in groups
+            ],
         })
 
     return collected_users
