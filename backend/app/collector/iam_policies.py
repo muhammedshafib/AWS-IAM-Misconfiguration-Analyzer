@@ -1,6 +1,11 @@
 from app.utils.aws_helpers import paginate
 
 
+def to_iso(value):
+    """Convert an AWS datetime to text so it can be saved as JSON."""
+    return value.isoformat() if value else None
+
+
 def collect_iam_policies(iam_client, users, roles, groups):
     attached_arns = set()
 
@@ -50,8 +55,8 @@ def collect_iam_policies(iam_client, users, roles, groups):
 
             "path": policy.get("Path"),
             "description": policy.get("Description"),
-            "create_date": policy.get("CreateDate"),
-            "update_date": policy.get("UpdateDate"),
+            "create_date": to_iso(policy.get("CreateDate")),
+            "update_date": to_iso(policy.get("UpdateDate")),
 
             "default_version_id": version_id,
             "attachment_count": policy.get("AttachmentCount"),

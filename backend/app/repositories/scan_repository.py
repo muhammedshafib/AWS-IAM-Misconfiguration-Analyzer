@@ -1,3 +1,4 @@
+from copy import deepcopy
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -9,7 +10,7 @@ from app.models.finding import Finding
 
 def save_scan(
     db: Session,
-    profile_name: str,
+    profile_name: str | None,
     result: dict,
 ):
     """
@@ -20,24 +21,33 @@ def save_scan(
 
         scan_id = str(uuid4())
 
-        findings_data = result.get("findings", [])
+        # Work on a copy so the caller's data is not changed
+        result = deepcopy(result)
 
-        risk_summary = result.get(
-            "risk_summary",
-            {},
-        )
+        findings_data = result.get("findings") or []
 
-        summary = result.get(
-            "summary",
-            {},
-        )
+        # Store the same ID and status in the JSON result
+        # and in the findings table
+        for item in findings_data:
+
+            item["finding_id"] = str(
+                item.get("finding_id") or uuid4()
+            )
+
+            item["status"] = item.get("status") or "open"
+
+        risk_summary = result.get("risk_summary") or {}
+
+        summary = result.get("summary") or {}
 
         # Create scan record
         scan = Scan(
 
             scan_id=scan_id,
 
-            profile_name=profile_name,
+            profile_name=(
+                profile_name or "direct-credentials"
+            ),
 
             status="completed",
 
@@ -72,9 +82,7 @@ def save_scan(
 
             finding = Finding(
 
-                finding_id=str(
-                    item.get("finding_id") or uuid4()
-                ),
+                finding_id=item["finding_id"],
 
                 scan_id=scan_id,
 
@@ -102,10 +110,7 @@ def save_scan(
                     "unknown",
                 ),
 
-                status=item.get(
-                    "status",
-                    "open",
-                ),
+                status=item["status"],
 
                 risk_points=item.get(
                     "risk_points",
@@ -236,6 +241,23 @@ def update_finding_status(
     finding.status = new_status
 
     finding.updated_at = datetime.now(timezone.utc)
+
+    # Also update the saved JSON result, otherwise the old
+    # status comes back when the scan is loaded again
+    scan = get_scan_by_id(db, finding.scan_id)
+
+    if scan and scan.result_data:
+
+        result = deepcopy(scan.result_data)
+
+        for item in result.get("findings") or []:
+
+            if item.get("finding_id") == finding_id:
+
+                item["status"] = new_status
+
+        # Assign a new object so SQLAlchemy detects the change
+        scan.result_data = result
 
     db.commit()
 

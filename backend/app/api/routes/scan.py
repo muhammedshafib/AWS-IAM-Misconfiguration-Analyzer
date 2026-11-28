@@ -1,3 +1,4 @@
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -20,6 +21,8 @@ from app.repositories.scan_repository import (
     get_scan_history,
 )
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/scan",
@@ -54,6 +57,9 @@ def start_scan(
             session_token=request.get_session_token(),
         )
 
+        # Create the session and check the credentials before scanning.
+        identity = aws_connection.verify_connection()
+
         # The collector uses the same authenticated session.
         collector = IAMCollector(
             aws_connection=aws_connection
@@ -65,11 +71,9 @@ def start_scan(
         analysis_result = evaluate_scan(collected_data)
 
         # Save only the scan results, never the AWS credentials.
-        account_id = collected_data["scan_metadata"]["account_id"]
-
         saved_scan = save_scan(
             db=db,
-            profile_name=f"account-{account_id}",
+            profile_name=f"account-{identity['account_id']}",
             result=analysis_result,
         )
 
@@ -78,10 +82,13 @@ def start_scan(
     except AWSConnectionError as error:
         raise HTTPException(
             status_code=400,
-            detail=f"AWS connection failed: {str(error)}",
+            detail=f"AWS connection failed: {error}",
         )
 
     except Exception:
+        # Print the full traceback in the backend terminal.
+        logger.exception("IAM scan failed")
+
         raise HTTPException(
             status_code=500,
             detail="Scan failed. Check backend logs.",

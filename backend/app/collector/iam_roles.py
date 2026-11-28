@@ -1,12 +1,23 @@
 from app.utils.aws_helpers import paginate
 
 
+def to_iso(value):
+    """Convert an AWS datetime to text so it can be saved as JSON."""
+    return value.isoformat() if value else None
+
+
 def collect_iam_roles(iam_client):
     roles = paginate(iam_client, "list_roles")
     collected_roles = []
 
     for role in roles:
         role_name = role["RoleName"]
+
+        # list_roles does not return RoleLastUsed or
+        # PermissionsBoundary, so request the full role details.
+        role_details = iam_client.get_role(
+            RoleName=role_name,
+        )["Role"]
 
         attached = paginate(
             iam_client,
@@ -38,25 +49,25 @@ def collect_iam_roles(iam_client):
             })
 
         trust_policy = role.get("AssumeRolePolicyDocument", {})
-        last_used = role.get("RoleLastUsed", {})
+        last_used = role_details.get("RoleLastUsed", {})
 
         collected_roles.append({
             "role_name": role_name,
             "role_id": role.get("RoleId"),
             "arn": role.get("Arn"),
             "path": role.get("Path"),
-            "created_date": role.get("CreateDate"),
-            "description": role.get("Description"),
+            "created_date": to_iso(role.get("CreateDate")),
+            "description": role_details.get("Description"),
 
             "max_session_duration": role.get("MaxSessionDuration"),
 
             "trust_policy": trust_policy,
             "assume_role_policy_document": trust_policy,
 
-            "last_used_date": last_used.get("LastUsedDate"),
+            "last_used_date": to_iso(last_used.get("LastUsedDate")),
             "last_used_region": last_used.get("Region"),
 
-            "permissions_boundary": role.get(
+            "permissions_boundary": role_details.get(
                 "PermissionsBoundary"
             ),
 

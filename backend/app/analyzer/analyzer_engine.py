@@ -1,9 +1,17 @@
 import hashlib
+import json
 
 from app.analyzer.policy_analyzer import analyze_entity_policies
 from app.analyzer.user_analyzer import analyze_users
 from app.analyzer.role_analyzer import analyze_roles
 from app.analyzer.access_key_analyzer import analyze_access_keys
+
+
+# Evidence values that change from day to day
+VOLATILE_EVIDENCE_KEYS = {
+    "age_days",
+    "days_since_last_use",
+}
 
 
 def build_policy_map(policies):
@@ -32,12 +40,21 @@ def build_policy_map(policies):
 
 
 def assign_finding_ids(findings):
+    """Give each finding a stable ID and remove exact duplicates."""
+    unique_findings = {}
+
     for finding in findings:
+        evidence = {
+            key: value
+            for key, value in (finding.get("evidence") or {}).items()
+            if key not in VOLATILE_EVIDENCE_KEYS
+        }
+
         identity = "|".join([
-            finding.get("check_id", ""),
-            finding.get("resource_type", ""),
-            finding.get("resource_name", ""),
-            str(finding.get("evidence", {})),
+            str(finding.get("check_id") or ""),
+            str(finding.get("resource_type") or ""),
+            str(finding.get("resource_name") or ""),
+            json.dumps(evidence, sort_keys=True, default=str),
         ])
 
         digest = hashlib.sha256(
@@ -46,7 +63,9 @@ def assign_finding_ids(findings):
 
         finding["finding_id"] = f"F-{digest}"
 
-    return findings
+        unique_findings.setdefault(finding["finding_id"], finding)
+
+    return list(unique_findings.values())
 
 
 def analyze_scan_data(scan_data):
@@ -91,8 +110,8 @@ def analyze_scan_data(scan_data):
     }
 
     for finding in findings:
-        severity = finding.get(
-            "severity", "informational"
+        severity = str(
+            finding.get("severity") or "informational"
         ).lower()
 
         if severity in severity_counts:

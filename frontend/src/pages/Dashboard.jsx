@@ -2,23 +2,21 @@ import ReportDownload from "../components/ReportDownload";
 import AWSConnectionForm from "../components/AWSConnectionForm";
 import { useEffect, useMemo, useState } from "react";
 import {
-    Activity,
     AlertTriangle,
     CheckCircle2,
     FileWarning,
-    KeyRound,
     RefreshCw,
     Search,
     ShieldCheck,
     Users,
     Play,
-    Cloud,
 } from "lucide-react";
 
 import {
     testAWSConnection,
     startIAMScan,
     getLatestScan,
+    updateFindingStatus,
 } from "../services/api";
 
 import StatCard from "../components/StatCard";
@@ -28,6 +26,8 @@ import FindingDetails from "../components/FindingDetails";
 import ScanHistory from "../components/ScanHistory";
 
 export default function Dashboard({ activePage }) {
+    const [statusFilter, setStatusFilter] = useState("all");
+    const [resourceFilter, setResourceFilter] = useState("all");
     const [credentials, setCredentials] = useState({
         access_key_id: "",
         secret_access_key: "",
@@ -47,6 +47,7 @@ export default function Dashboard({ activePage }) {
 
     const [connectionStatus, setConnectionStatus] = useState("unknown");
     const [busy, setBusy] = useState(false);
+    const [updatingStatus, setUpdatingStatus] = useState(false);
 
     const [error, setError] = useState("");
     const [message, setMessage] = useState("");
@@ -128,11 +129,59 @@ export default function Dashboard({ activePage }) {
         }
     }
 
+    async function handleFindingStatusChange(finding, newStatus) {
+        setUpdatingStatus(true);
+        setError("");
+        setMessage("");
+
+        try {
+            await updateFindingStatus(finding.finding_id, newStatus);
+
+            setFindings((previous) =>
+                previous.map((item) =>
+                    item.finding_id === finding.finding_id
+                        ? { ...item, status: newStatus }
+                        : item
+                )
+            );
+
+            setSelectedFinding((previous) =>
+                previous?.finding_id === finding.finding_id
+                    ? { ...previous, status: newStatus }
+                    : previous
+            );
+
+            setMessage("Finding status updated successfully.");
+        } catch (err) {
+            setError(err.message || "Unable to update finding status.");
+        } finally {
+            setUpdatingStatus(false);
+        }
+    }
+
+    const resourceTypes = useMemo(() => {
+        return [
+            ...new Set(
+                findings
+                    .map((item) => item.resource_type)
+                    .filter(Boolean)
+            ),
+        ].sort();
+    }, [findings]);
+
     const filteredFindings = useMemo(() => {
         return findings.filter((finding) => {
             const matchesSeverity =
                 severityFilter === "all" ||
                 finding.severity === severityFilter;
+
+            const matchesStatus =
+                statusFilter === "all" ||
+                (finding.status || "open") === statusFilter;
+
+            const matchesResource =
+                resourceFilter === "all" ||
+                finding.resource_type === resourceFilter;
 
             const search = searchTerm.toLowerCase();
 
@@ -140,17 +189,41 @@ export default function Dashboard({ activePage }) {
                 !search ||
                 finding.title?.toLowerCase().includes(search) ||
                 finding.resource_name?.toLowerCase().includes(search) ||
+                finding.resource_type?.toLowerCase().includes(search) ||
                 finding.check_id?.toLowerCase().includes(search);
 
-            return matchesSeverity && matchesSearch;
+            return (
+                matchesSeverity &&
+                matchesStatus &&
+                matchesResource &&
+                matchesSearch
+            );
         });
-    }, [findings, severityFilter, searchTerm]);
+    }, [
+        findings,
+        severityFilter,
+        statusFilter,
+        resourceFilter,
+        searchTerm,
+    ]);
 
     const severityCounts = risk?.severity_counts || {};
 
     const totalResources =
         Object.values(result?.summary?.resources_analyzed || {})
             .reduce((sum, value) => sum + value, 0);
+
+    const filterProps = {
+        searchTerm,
+        setSearchTerm,
+        severityFilter,
+        setSeverityFilter,
+        statusFilter,
+        setStatusFilter,
+        resourceFilter,
+        setResourceFilter,
+        resourceTypes,
+    };
 
     return (
         <div className="dashboard-content">
@@ -193,8 +266,9 @@ export default function Dashboard({ activePage }) {
 
                             {busy ? "Scanning AWS..." : "Start New Scan"}
                         </button>
-                        <ReportDownload scanId={scan?.scan_id} />
                     </section>
+
+                    <ReportDownload scanId={scan?.scan_id} />
 
                     <RiskCard risk={risk} />
 
@@ -248,12 +322,7 @@ export default function Dashboard({ activePage }) {
                             </button>
                         </div>
 
-                        <FindingFilters
-                            searchTerm={searchTerm}
-                            setSearchTerm={setSearchTerm}
-                            severityFilter={severityFilter}
-                            setSeverityFilter={setSeverityFilter}
-                        />
+                        <FindingFilters {...filterProps} />
 
                         <FindingsTable
                             findings={filteredFindings.slice(0, 8)}
@@ -270,15 +339,9 @@ export default function Dashboard({ activePage }) {
                             <span className="eyebrow">SECURITY ANALYSIS</span>
                             <h2>All Security Findings</h2>
                         </div>
-                        <ReportDownload scanId={scan?.scan_id} />
                     </div>
 
-                    <FindingFilters
-                        searchTerm={searchTerm}
-                        setSearchTerm={setSearchTerm}
-                        severityFilter={severityFilter}
-                        setSeverityFilter={setSeverityFilter}
-                    />
+                    <FindingFilters {...filterProps} />
 
                     <FindingsTable
                         findings={filteredFindings}
@@ -318,17 +381,23 @@ export default function Dashboard({ activePage }) {
             <FindingDetails
                 finding={selectedFinding}
                 onClose={() => setSelectedFinding(null)}
+                onStatusChange={handleFindingStatusChange}
+                updatingStatus={updatingStatus}
             />
         </div>
     );
 }
-
 
 function FindingFilters({
     searchTerm,
     setSearchTerm,
     severityFilter,
     setSeverityFilter,
+    statusFilter,
+    setStatusFilter,
+    resourceFilter,
+    setResourceFilter,
+    resourceTypes = [],
 }) {
     return (
         <div className="finding-filters">
@@ -352,6 +421,30 @@ function FindingFilters({
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
                 <option value="informational">Informational</option>
+            </select>
+
+            <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+            >
+                <option value="all">All Statuses</option>
+                <option value="open">Open</option>
+                <option value="acknowledged">Acknowledged</option>
+                <option value="resolved">Resolved</option>
+                <option value="false_positive">False Positive</option>
+            </select>
+
+            <select
+                value={resourceFilter}
+                onChange={(event) => setResourceFilter(event.target.value)}
+            >
+                <option value="all">All Resources</option>
+
+                {resourceTypes.map((type) => (
+                    <option key={type} value={type}>
+                        {type}
+                    </option>
+                ))}
             </select>
         </div>
     );

@@ -1,4 +1,3 @@
-
 import boto3
 
 from botocore.exceptions import (
@@ -22,15 +21,27 @@ class AWSConnection:
         region: str,
         session_token: str | None = None,
     ):
-        self.region = region
+        # Remove spaces or newlines picked up while copying and pasting
+        self.region = (region or "").strip()
         self.session = None
         self.sts_client = None
 
-        self._access_key_id = access_key_id
-        self._secret_access_key = secret_access_key
-        self._session_token = session_token
+        self._access_key_id = (access_key_id or "").strip()
+        self._secret_access_key = (secret_access_key or "").strip()
+        self._session_token = (session_token or "").strip() or None
 
     def create_session(self):
+        # Without this check, empty keys can make boto3 use
+        # credentials already configured on this computer
+        if not (
+            self._access_key_id
+            and self._secret_access_key
+            and self.region
+        ):
+            raise AWSConnectionError(
+                "AWS credentials are missing or incomplete."
+            )
+
         try:
             session_arguments = {
                 "aws_access_key_id": self._access_key_id,
@@ -73,7 +84,7 @@ class AWSConnection:
                 identity_type = "Assumed IAM Role"
             elif ":role/" in arn:
                 identity_type = "IAM Role"
-            elif ":root" in arn:
+            elif arn.endswith(":root"):
                 identity_type = "Root User"
             else:
                 identity_type = "AWS Identity"
@@ -110,9 +121,6 @@ class AWSConnection:
             raise AWSConnectionError(
                 "AWS communication failed. Check your network and region."
             )
-
-        except AWSConnectionError:
-            raise
 
         except Exception:
             raise AWSConnectionError(

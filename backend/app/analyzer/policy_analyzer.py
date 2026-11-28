@@ -1,4 +1,4 @@
-from typing import Any
+from fnmatch import fnmatchcase
 
 
 PRIVILEGE_ESCALATION_ACTIONS = {
@@ -24,6 +24,14 @@ def as_list(value):
     if value is None:
         return []
     return value if isinstance(value, list) else [value]
+
+
+def matches_action(pattern, action):
+    """True if a policy action such as iam:Put* covers the given action.
+
+    A bare "*" is skipped because the administrator check reports it.
+    """
+    return pattern != "*" and fnmatchcase(action, pattern)
 
 
 def make_finding(check_id, title, severity, entity_type,
@@ -156,8 +164,11 @@ def analyze_policy_document(
 
         # Privilege escalation.
         risky = [
-            action for action in actions
-            if action in PRIVILEGE_ESCALATION_ACTIONS
+            pattern for pattern in actions
+            if any(
+                matches_action(pattern, action)
+                for action in PRIVILEGE_ESCALATION_ACTIONS
+            )
         ]
 
         if risky:
@@ -182,8 +193,14 @@ def analyze_policy_document(
             ))
 
         # PassRole.
-        if "iam:passrole" in actions:
-            broad = not resources or "*" in resources
+        if any(
+            matches_action(pattern, "iam:passrole")
+            for pattern in actions
+        ):
+            broad = not resources or any(
+                resource == "*" or resource.endswith(":role/*")
+                for resource in resources
+            )
 
             findings.append(make_finding(
                 "passrole_permissions",

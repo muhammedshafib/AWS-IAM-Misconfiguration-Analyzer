@@ -8,7 +8,6 @@ from sqlalchemy import (
     String,
     Text,
 )
-
 from sqlalchemy.orm import relationship
 
 from app.database.connection import Base
@@ -25,10 +24,11 @@ class Scan(Base):
         index=True,
     )
 
-    # AWS profile
+    # AWS profile (default used when scanning with direct credentials)
     profile_name = Column(
         String(100),
         nullable=False,
+        default="direct-credentials",
     )
 
     # Scan status

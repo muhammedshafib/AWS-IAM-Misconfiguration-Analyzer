@@ -1132,3 +1132,39 @@ button:disabled {
     width: 100%;
   }
 }
+
+/* Additional findings filters */
+
+.finding-filters {
+  flex-wrap: wrap;
+}
+
+.finding-filters select {
+  min-width: 135px;
+}
+
+.status-update-button {
+  width: 100%;
+  margin-top: 15px;
+}
+
+.detail-block .field-label {
+  margin-top: 15px;
+}
+
+.finding-filters select:focus,
+.text-input:focus {
+  border-color: #398cc8;
+  outline: 1px solid #398cc8;
+}
+
+@media (max-width: 700px) {
+  .finding-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .finding-filters select {
+    width: 100%;
+  }
+}

@@ -1,6 +1,11 @@
 from app.utils.aws_helpers import paginate
 
 
+def to_iso(value):
+    """Convert an AWS datetime to text so it can be saved as JSON."""
+    return value.isoformat() if value else None
+
+
 def collect_iam_users(iam_client):
     users = paginate(iam_client, "list_users")
     collected_users = []
@@ -52,11 +57,17 @@ def collect_iam_users(iam_client):
             "user_id": user.get("UserId"),
             "arn": user.get("Arn"),
             "path": user.get("Path"),
-            "created_date": user.get("CreateDate"),
-            "password_last_used": user.get("PasswordLastUsed"),
+            "created_date": to_iso(user.get("CreateDate")),
+            "password_last_used": to_iso(user.get("PasswordLastUsed")),
 
             "mfa_enabled": bool(mfa_devices),
-            "mfa_devices": mfa_devices,
+            "mfa_devices": [
+                {
+                    **device,
+                    "EnableDate": to_iso(device.get("EnableDate")),
+                }
+                for device in mfa_devices
+            ],
 
             "attached_policies": [
                 {

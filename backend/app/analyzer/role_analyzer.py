@@ -4,6 +4,22 @@ def as_list(value):
     return value if isinstance(value, list) else [value]
 
 
+def get_account_id(value):
+    """Return the account ID from an ARN or a 12-digit principal."""
+    if not isinstance(value, str):
+        return None
+
+    if len(value) == 12 and value.isdigit():
+        return value
+
+    parts = value.split(":")
+
+    if len(parts) >= 6 and parts[0] == "arn" and parts[4].isdigit():
+        return parts[4]
+
+    return None
+
+
 def analyze_roles(roles):
     findings = []
 
@@ -37,8 +53,8 @@ def analyze_roles(roles):
                 or (
                     isinstance(principal, dict)
                     and (
-                        principal.get("AWS") == "*"
-                        or principal.get("Federated") == "*"
+                        "*" in as_list(principal.get("AWS"))
+                        or "*" in as_list(principal.get("Federated"))
                     )
                 )
             )
@@ -72,11 +88,12 @@ def analyze_roles(roles):
             if isinstance(principal, dict):
                 aws_principals = as_list(principal.get("AWS"))
 
+            # Only principals from a different account are external.
+            own_account = get_account_id(arn)
+
             external_accounts = [
                 value for value in aws_principals
-                if isinstance(value, str)
-                and value.startswith("arn:aws:iam::")
-                and value.endswith(":root")
+                if get_account_id(value) not in (None, own_account)
             ]
 
             if external_accounts:

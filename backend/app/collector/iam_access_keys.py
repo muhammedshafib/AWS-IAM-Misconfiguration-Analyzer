@@ -1,3 +1,8 @@
+def to_iso(value):
+    """Convert an AWS datetime to text so it can be saved as JSON."""
+    return value.isoformat() if value else None
+
+
 def collect_iam_access_keys(iam_client, users):
     collected = []
 
@@ -19,7 +24,7 @@ def collect_iam_access_keys(iam_client, users):
                 "AccessKeyLastUsed", {}
             )
 
-            created = key.get("CreateDate")
+            created = to_iso(key.get("CreateDate"))
 
             collected.append({
                 "user_name": username,
@@ -29,7 +34,9 @@ def collect_iam_access_keys(iam_client, users):
                 "created_date": created,
                 "create_date": created,
 
-                "last_used_date": last_used.get("LastUsedDate"),
+                "last_used_date": to_iso(
+                    last_used.get("LastUsedDate")
+                ),
                 "last_used_service": last_used.get("ServiceName"),
                 "last_used_region": last_used.get("Region"),
             })

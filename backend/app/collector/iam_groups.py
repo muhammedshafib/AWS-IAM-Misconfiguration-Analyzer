@@ -1,6 +1,11 @@
 from app.utils.aws_helpers import paginate
 
 
+def to_iso(value):
+    """Convert an AWS datetime to text so it can be saved as JSON."""
+    return value.isoformat() if value else None
+
+
 def collect_iam_groups(iam_client):
     groups = paginate(iam_client, "list_groups")
     collected_groups = []
@@ -8,12 +13,12 @@ def collect_iam_groups(iam_client):
     for group in groups:
         group_name = group["GroupName"]
 
-        members = paginate(
-            iam_client,
-            "get_group",
-            GroupName=group_name,
-            result_key="Users",
-        )
+        # get_group returns the members under "Users"
+        members = []
+        paginator = iam_client.get_paginator("get_group")
+
+        for page in paginator.paginate(GroupName=group_name):
+            members.extend(page.get("Users", []))
 
         attached = paginate(
             iam_client,
@@ -49,7 +54,7 @@ def collect_iam_groups(iam_client):
             "group_id": group.get("GroupId"),
             "arn": group.get("Arn"),
             "path": group.get("Path"),
-            "created_date": group.get("CreateDate"),
+            "created_date": to_iso(group.get("CreateDate")),
 
             "users": [
                 {
