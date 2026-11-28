@@ -115,15 +115,23 @@ python -m venv venv
 
 Activate the virtual environment:
 
+Windows :-
+
 ```powershell
-.\venv\Scripts\Activate.ps1 -- windows
-source .venv/bin/activate -- Linux or macOS
+.\venv\Scripts\Activate.ps1
+```
+
+Linux or macOS :-
+
+```powershell
+source .venv/bin/activate
 ```
 
 If PowerShell blocks activation, run this command for the current terminal session:
 
-```powershell
 For Windows :-
+
+```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
