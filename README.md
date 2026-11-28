@@ -1,216 +1,512 @@
-
 # AWS IAM Misconfiguration Analyzer
 
-## Project Overview
+## 1. Introduction
 
-The AWS IAM Misconfiguration Analyzer is a security assessment tool designed to identify potential Identity and Access Management (IAM) security weaknesses in AWS environments.
+The AWS IAM Misconfiguration Analyzer is a security assessment tool that helps security analysts identify potential misconfigurations in AWS Identity and Access Management (IAM).
 
-It collects IAM configuration information using AWS Boto3, analyzes the collected data using predefined security checks, calculates risk levels, and displays findings through a React dashboard.
+Manually reviewing IAM users, roles, groups, policies, permissions, MFA configurations, and access keys can be time-consuming.
 
-## Objectives
+This application automates the collection and analysis of IAM configuration information and presents potential security findings through a web dashboard.
 
-- Identify potentially excessive IAM permissions.
-- Detect wildcard permissions.
-- Review potentially dangerous PassRole permissions.
-- Analyze IAM role trust policies.
-- Identify users without MFA.
-- Review inactive IAM users.
-- Identify old or potentially unused access keys.
-- Review inline and directly attached policies.
-- Present findings with severity and remediation guidance.
+### Main Features
 
-Note: Each check must be implemented and tested before it is advertised as fully supported.
+- AWS account connection using Boto3.
+- IAM user collection.
+- IAM role collection.
+- IAM group collection.
+- IAM policy analysis.
+- Wildcard permission detection.
+- Excessive permission checks.
+- PassRole permission checks.
+- IAM role trust policy checks.
+- MFA configuration checks.
+- Inactive IAM user checks.
+- Old access-key checks.
+- Finding severity classification.
+- Risk scoring.
+- Security recommendations.
+- Scan history during the backend process lifetime.
+- API-key authentication.
 
-## Technology Stack
+**Note:** The actual detection coverage depends on the security rules implemented in the analyzer. Review the source code and tests for the currently supported checks.
 
-| Component | Technology |
-|---|---|
-| Frontend | React |
-| Frontend tooling | Vite |
-| Backend | Python |
-| API framework | FastAPI |
-| AWS integration | Boto3 |
-| Database | SQLite in-memory |
-| ORM | SQLAlchemy |
-| Validation | Pydantic |
-| Testing | Pytest |
-| Version control | Git and GitHub |
+---
 
-## Architecture
+## 2. Technology Stack
 
-React Frontend
-       |
-       | HTTP API requests
-       v
-FastAPI Backend
-       |
-       +---- API Authentication
-       |
-       +---- AWS IAM Collector
-       |          |
-       |          v
-       |       AWS IAM APIs
-       |
-       +---- IAM Analyzer
-       |
-       +---- Risk Engine
-       |
-       +---- SQLite in-memory Database
-                  |
-                  v
-             Scan Results
+| Technology       | Purpose                     |
+| ---------------- | --------------------------- |
+| Python           | Backend programming         |
+| FastAPI          | Backend REST API            |
+| Boto3            | AWS integration             |
+| React            | Frontend                    |
+| Vite             | Frontend development server |
+| SQLite in-memory | Temporary scan storage      |
+| SQLAlchemy       | Database operations         |
+| Pydantic         | Request validation          |
+| Pytest           | Backend testing             |
 
-## Project Features
+---
 
-1. AWS profile connection testing.
-2. IAM resource collection.
-3. IAM misconfiguration analysis.
-4. Finding severity classification.
-5. Risk scoring.
-6. Scan history during the backend process lifetime.
-7. Finding status management.
-8. API-key authentication.
-9. React security dashboard.
+## 3. Prerequisites
 
-## Project Structure
+Install the following software before starting.
 
-- backend/app/collector: AWS IAM collection modules.
-- backend/app/analyzer: Misconfiguration checks and risk analysis.
-- backend/app/api/routes: FastAPI endpoints.
-- backend/app/database: Database connection and configuration.
-- backend/app/models: SQLAlchemy database models.
-- backend/app/repositories: Database operations.
-- backend/app/schemas: Request and response validation.
-- frontend/src: React dashboard and components.
+1. Python 3.10 or later, compatible with the project dependencies.
+2. Node.js and npm.
+3. Git.
+4. AWS CLI.
+5. An AWS account with authorized IAM resources.
+6. An IAM identity with the read-only permissions required by the collector.
 
-## Requirements
+Check your installations:
 
-- Python 3.10 or later, compatible with the selected dependencies.
-- Node.js and npm.
-- AWS account with IAM resources.
-- AWS CLI configured with a suitable profile.
-- Read-only IAM permissions for the analyzer.
-- Git.
+```powershell
+python --version
+node --version
+npm --version
+git --version
+aws --version
+```
 
-## AWS Configuration
+---
 
-Configure the AWS CLI profile:
+## 4. Download the Project
+
+Open PowerShell.
+
+Clone the repository:
+
+```powershell
+git clone YOUR_GITHUB_REPOSITORY_URL
+```
+
+Replace `YOUR_GITHUB_REPOSITORY_URL` with the HTTPS or SSH URL shown on the GitHub repository page.
+
+Enter the project folder:
+
+```powershell
+cd IAM-Misconfiguration-Analyzer
+```
+
+---
+
+## 5. Configure AWS Credentials
+
+The application uses an AWS CLI profile.
+
+It does not require users to enter AWS secret keys into the React website.
+
+### Step 1: Create an AWS IAM identity
+
+Create or use a dedicated IAM identity authorized to read the IAM configuration required by the collector.
+
+Attach an appropriately scoped read-only policy.
+
+Do not use AWS root credentials.
+
+### Step 2: Configure the AWS CLI
+
+Run:
 
 ```powershell
 aws configure --profile iam-analyzer
 ```
 
-Verify the identity:
+Enter the requested information:
+
+```text
+AWS Access Key ID: YOUR_ACCESS_KEY_ID
+AWS Secret Access Key: YOUR_SECRET_ACCESS_KEY
+Default region name: ap-south-1
+Default output format: json
+```
+
+Use your own AWS region where appropriate.
+
+### Step 3: Verify the AWS identity
+
+Run:
 
 ```powershell
 aws sts get-caller-identity --profile iam-analyzer
 ```
 
-Use a dedicated least-privilege identity. Do not use AWS root credentials.
+If successful, AWS returns the account and identity information.
 
-## Backend Setup
+The application uses this profile to connect to AWS.
+
+Never upload AWS credentials to GitHub.
+
+---
+
+## 6. Backend Installation
+
+Open PowerShell in the project directory.
+
+Enter the backend folder:
 
 ```powershell
 cd backend
+```
 
+Create a Python virtual environment:
+
+```powershell
 python -m venv venv
+```
 
+Activate it:
+
+```powershell
 .\venv\Scripts\Activate.ps1
+```
 
+Install the dependencies:
+
+```powershell
 pip install -r requirements.txt
 ```
 
-Create backend/.env using backend/.env.example as a template.
+### Configure backend environment variables
 
-Start the backend:
+Create a file named `.env` inside the backend folder.
+
+Add:
+
+```env
+IAM_API_KEY=YOUR_GENERATED_API_KEY
+```
+
+Generate a strong API key using:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Copy the generated value into `backend/.env`.
+
+Do not commit this file to GitHub.
+
+---
+
+## 7. Start the Backend
+
+From the backend folder, run:
 
 ```powershell
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-API documentation:
+The backend should start at:
 
-http://127.0.0.1:8000/docs
+[http://127.0.0.1:8000](http://127.0.0.1:8000)
 
-## Frontend Setup
+Open the API documentation:
 
-Open another terminal:
+[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+
+Check the health endpoint:
+
+[http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
+
+Keep the backend terminal running.
+
+---
+
+## 8. Frontend Installation
+
+Open another PowerShell terminal.
+
+Go to the frontend directory:
 
 ```powershell
-cd frontend
+cd IAM-Misconfiguration-Analyzer/frontend
+```
 
+Install dependencies:
+
+```powershell
 npm install
+```
 
+Create or update the frontend `.env` file:
+
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+```
+
+Do not place your AWS credentials or backend API key in this file.
+
+Start React:
+
+```powershell
 npm run dev
 ```
 
-Open:
+Open the application:
 
-http://localhost:5173
+[http://localhost:5173](http://localhost:5173)
 
-Configure frontend/.env with the local backend URL.
+---
 
-Enter the backend API key when the frontend requests it.
+## 9. How to Use the Application
 
-## Testing
+### Step 1: Open the Dashboard
 
-Run backend tests:
+Visit:
+
+[http://localhost:5173](http://localhost:5173)
+
+The IAM Analyzer dashboard should appear.
+
+### Step 2: Enter the API Key
+
+When the application asks for the backend API key, enter the value configured in `backend/.env`.
+
+### Step 3: Test AWS Connection
+
+Use the AWS profile:
+
+```text
+iam-analyzer
+```
+
+Run the connection test.
+
+The application should verify that the backend can communicate with AWS using the configured profile.
+
+### Step 4: Start an IAM Scan
+
+Click the scan button on the dashboard.
+
+The frontend sends a request to:
+
+```text
+POST /api/scan/start
+```
+
+The backend collects the permitted IAM configuration information and passes it to the analyzer.
+
+### Step 5: Review Security Findings
+
+After the scan completes, review the findings.
+
+A finding may include:
+
+- Finding title.
+- Affected IAM resource.
+- Severity.
+- Description.
+- Evidence.
+- Risk points.
+- Recommended remediation.
+
+### Step 6: Review Risk Summary
+
+Review the risk score, risk level, total findings, and severity distribution.
+
+These values are calculated using the rules implemented in the project's risk engine.
+
+### Step 7: Review Scan History
+
+Open the scan history section to review scans saved during the current backend process.
+
+### Step 8: Update Finding Status
+
+Where supported, update a finding to one of the available statuses:
+
+- Open.
+- Acknowledged.
+- Resolved.
+- False Positive.
+
+---
+
+## 10. API Endpoints
+
+The main backend endpoints are:
+
+| Method | Endpoint                            | Purpose                    |
+| ------ | ----------------------------------- | -------------------------- |
+| GET    | `/health`                           | Check backend health       |
+| POST   | `/api/connection/test`              | Test AWS connection        |
+| POST   | `/api/scan/start`                   | Start IAM scan             |
+| GET    | `/api/scan/latest`                  | Retrieve latest scan       |
+| GET    | `/api/scan/history`                 | Retrieve scan history      |
+| GET    | `/api/scan/{scan_id}`               | Retrieve a specific scan   |
+| GET    | `/api/findings`                     | Retrieve security findings |
+| PATCH  | `/api/findings/{finding_id}/status` | Update finding status      |
+
+Protected API endpoints require the `X-API-Key` header.
+
+API documentation is available at:
+
+[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+
+---
+
+## 11. Running Automated Tests
+
+Enter the backend folder:
 
 ```powershell
 cd backend
+```
 
+Activate the virtual environment:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+Run tests:
+
+```powershell
 pytest -v
 ```
 
 Build the frontend:
 
 ```powershell
-cd frontend
-
+cd ../frontend
 npm run build
 ```
 
-## Database Information
+Review the test results before using the application for a real security assessment.
 
-The project uses SQLite in-memory storage.
+---
 
-Scan information is held in memory while the backend process is running. It is not intended for permanent scan-history storage.
+## 12. Troubleshooting
 
-Restarting or stopping the backend process destroys the in-memory scan data.
+### Problem 1: Unable to connect to the remote server
 
-## Security Considerations
+**Possible reason:** Backend is not running.
 
-- Use a dedicated read-only AWS identity.
-- Never store AWS credentials in the frontend.
-- Keep API keys in backend environment variables.
-- Do not commit .env files.
-- Run the development server on 127.0.0.1.
-- Use HTTPS, individual authentication, and production-grade secret management before any public deployment.
-- Review findings before making changes to AWS IAM resources.
+Solution:
 
-## Limitations
+```powershell
+cd backend
+.\venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
 
-- In-memory scan history is temporary.
-- The development API-key approach is not a complete multi-user authentication system.
-- Scan performance depends on the number of AWS IAM resources and API responses.
-- Detection accuracy depends on the implemented analysis rules and available IAM information.
-- Findings should be reviewed by a security professional before remediation.
+### Problem 2: 401 Unauthorized
 
-## Future Improvements
+**Possible reason:** Missing or incorrect API key.
 
-- Individual user authentication and authorization.
+Solution:
+
+- Check `backend/.env`.
+- Enter the correct API key in the frontend.
+- Restart the backend after changing the key.
+
+### Problem 3: AWS credentials not found
+
+**Possible reason:** AWS CLI profile is not configured.
+
+Solution:
+
+```powershell
+aws configure --profile iam-analyzer
+```
+
+Verify:
+
+```powershell
+aws sts get-caller-identity --profile iam-analyzer
+```
+
+### Problem 4: AccessDenied error
+
+**Possible reason:** The AWS identity does not have the required read permissions.
+
+Solution:
+
+- Review the collector's required AWS IAM actions.
+- Attach the appropriate read-only permissions.
+- Retry the connection and scan.
+
+### Problem 5: No scans found
+
+**Possible reason:** No scan has been completed and saved.
+
+Solution:
+
+- Open the dashboard.
+- Start a new IAM scan.
+- Check scan history again.
+
+### Problem 6: Frontend cannot communicate with backend
+
+**Possible reason:** Incorrect backend URL.
+
+Check `frontend/.env`:
+
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+```
+
+Restart the Vite development server after changing the environment file.
+
+---
+
+## 13. Database Information
+
+This project uses SQLite in-memory storage.
+
+Scan information is held temporarily in memory while the backend process is running.
+
+When the backend process stops, the scan history and findings stored in that in-memory database are lost.
+
+Closing or refreshing the browser alone does not clear the database.
+
+This implementation is intended for local development and demonstration, not permanent multi-user scan storage.
+
+---
+
+## 14. Security Considerations
+
+- Only scan AWS accounts for which you have authorization.
+- Use a dedicated AWS IAM identity with least-privilege read-only access.
+- Never use AWS root credentials.
+- Never upload AWS access keys or secret keys to GitHub.
+- Keep the backend API key in the backend environment file.
+- Do not expose the development backend publicly.
+- Use HTTPS and proper individual user authentication before production deployment.
+- Review findings before making any AWS permission changes.
+
+---
+
+## 15. Project Limitations
+
+- Scan history is temporary.
+- The current API-key approach is designed for development and demonstration.
+- The scan process is synchronous.
+- Detection coverage depends on implemented analysis rules.
+- Results should be reviewed by an authorized security analyst.
+- Production deployment requires additional authentication, authorization, monitoring, and operational controls.
+
+---
+
+## 16. Future Enhancements
+
+- Individual user authentication.
+- Multi-user AWS account integration.
+- AWS cross-account role assumption.
 - Persistent encrypted scan history.
+- PDF and CSV security reports.
 - Scheduled IAM scans.
-- PDF and CSV report generation.
-- More advanced IAM privilege-escalation analysis.
-- Multi-account AWS scanning.
-- Background scan jobs.
-- Audit logging and monitoring.
+- Advanced privilege-escalation analysis.
+- Background scan processing.
+- Audit logging.
 
-## Author
+---
 
-Add your name and professional contact information here.
+## 17. Author and Disclaimer
 
-## Disclaimer
+**Project:** AWS IAM Misconfiguration Analyzer
 
-This project is intended for authorized AWS security assessment and educational purposes. Only scan AWS accounts for which you have explicit permission.
+**Purpose:** AWS IAM security assessment and educational project.
+
+This project is intended for authorized security testing and assessment only. Always obtain permission before scanning an AWS environment.
