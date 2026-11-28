@@ -1,16 +1,21 @@
-from datetime import datetime, timezone
-from uuid import uuid4
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from fastapi import APIRouter, HTTPException
+from app.database.connection import get_db
 
 from app.schemas.scan import ScanRequest
+
 from app.collector.iam_collector import IAMCollector
+
 from app.collector.aws_connection import AWSConnectionError
+
 from app.analyzer.risk_engine import evaluate_scan
-from app.services.scan_store import (
+
+from app.repositories.scan_repository import (
     save_scan,
-    get_scan,
+    get_scan_by_id,
     get_latest_scan,
+    get_scan_history,
 )
 
 
@@ -20,100 +25,148 @@ router = APIRouter(
 )
 
 
+def format_scan(scan):
+
+    if not scan:
+
+        return None
+
+    return {
+
+        "scan_id": scan.scan_id,
+
+        "status": scan.status,
+
+        "timestamp": (
+            scan.completed_at or scan.started_at
+        ),
+
+        "profile_name": scan.profile_name,
+
+        "result": scan.result_data or {},
+    }
+
+
 @router.post("/start")
-def start_scan(request: ScanRequest):
-    """
-    Start a complete AWS IAM scan.
-
-    1. Verify AWS connection.
-    2. Collect IAM resources.
-    3. Analyse collected resources.
-    4. Calculate risk.
-    5. Store the result temporarily.
-    """
-
-    scan_id = str(uuid4())
+def start_scan(
+    request: ScanRequest,
+    db: Session = Depends(get_db),
+):
 
     try:
-        # Step 1 and 2: Connect to AWS and collect IAM resources
+
+        # Collect AWS IAM information
         collector = IAMCollector(
             profile_name=request.profile_name
         )
 
         collected_data = collector.collect_all()
 
-        # Step 3 and 4: Analyse and calculate risk
-        evaluated_result = evaluate_scan(collected_data)
+        # Analyze collected data
+        analysis_result = evaluate_scan(
+            collected_data
+        )
 
-        # Step 5: Create final scan response
-        scan_result = {
-            "scan_id": scan_id,
-            "scan_status": "completed",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "profile_name": request.profile_name,
-            "result": evaluated_result,
-        }
+        # Save result in SQLite memory
+        saved_scan = save_scan(
+            db=db,
+            profile_name=request.profile_name,
+            result=analysis_result,
+        )
 
-        save_scan(scan_id, scan_result)
+        return format_scan(saved_scan)
 
-        return scan_result
+    except AWSConnectionError as error:
 
-    except AWSConnectionError:
         raise HTTPException(
-            status_code=401,
-            detail={
-                "error": "AWS_CONNECTION_FAILED",
-                "message": (
-                    "Unable to authenticate with AWS. "
-                    "Check your AWS CLI profile and credentials."
-                ),
-            },
+            status_code=400,
+            detail=f"AWS connection failed: {str(error)}",
         )
 
     except Exception:
-        # Avoid exposing credentials, internal paths, or raw
-        # AWS error details to the API client.
+
         raise HTTPException(
             status_code=500,
-            detail={
-                "error": "SCAN_FAILED",
-                "message": (
-                    "The IAM scan could not be completed. "
-                    "Check the backend logs for details."
-                ),
-            },
+            detail="Scan failed. Check backend logs.",
         )
 
 
 @router.get("/latest")
-def latest_scan():
-    """
-    Retrieve the latest completed scan.
-    """
+def latest_scan(
+    db: Session = Depends(get_db),
+):
 
-    result = get_latest_scan()
+    scan = get_latest_scan(db)
 
-    if result is None:
+    if not scan:
+
         raise HTTPException(
             status_code=404,
-            detail="No scan has been completed yet.",
+            detail="No scans found.",
         )
 
-    return result
+    return format_scan(scan)
+
+
+@router.get("/history")
+def scan_history(
+    limit: int = 50,
+    db: Session = Depends(get_db),
+):
+
+    if limit < 1 or limit > 100:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 100.",
+        )
+
+    scans = get_scan_history(
+        db,
+        limit=limit,
+    )
+
+    return [
+
+        {
+            "scan_id": scan.scan_id,
+
+            "profile_name": scan.profile_name,
+
+            "status": scan.status,
+
+            "started_at": scan.started_at,
+
+            "completed_at": scan.completed_at,
+
+            "total_findings": scan.total_findings,
+
+            "risk_score": scan.risk_score,
+
+            "risk_level": scan.risk_level,
+        }
+
+        for scan in scans
+
+    ]
 
 
 @router.get("/{scan_id}")
-def get_scan_by_id(scan_id: str):
-    """
-    Retrieve a scan using its ID.
-    """
+def scan_by_id(
+    scan_id: str,
+    db: Session = Depends(get_db),
+):
 
-    result = get_scan(scan_id)
+    scan = get_scan_by_id(
+        db,
+        scan_id,
+    )
 
-    if result is None:
+    if not scan:
+
         raise HTTPException(
             status_code=404,
             detail="Scan not found.",
         )
 
-    return result
+    return format_scan(scan)

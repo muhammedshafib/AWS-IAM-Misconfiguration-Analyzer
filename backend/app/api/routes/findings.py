@@ -1,7 +1,14 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from app.services.scan_store import get_latest_scan
-from app.analyzer.finding_manager import filter_findings
+from app.database.connection import get_db
+
+from app.repositories.scan_repository import (
+    get_findings,
+    update_finding_status,
+)
+
+from app.schemas.database import FindingStatusUpdate
 
 
 router = APIRouter(
@@ -10,49 +17,131 @@ router = APIRouter(
 )
 
 
+ALLOWED_STATUSES = {
+    "open",
+    "acknowledged",
+    "resolved",
+    "false_positive",
+}
+
+
 @router.get("")
-def get_findings(
-    severity: str | None = Query(
-        default=None,
-        description="critical, high, medium, low, informational",
-    ),
-    status: str | None = Query(
-        default=None,
-        description="open, in_progress, resolved, accepted_risk",
-    ),
-    resource_type: str | None = Query(
-        default=None,
-        description="user, role, group, access_key",
-    ),
+def list_findings(
+
+    scan_id: str | None = None,
+
+    severity: str | None = None,
+
+    status: str | None = None,
+
+    resource_type: str | None = None,
+
+    db: Session = Depends(get_db),
+
 ):
-    """
-    Get findings from the latest scan.
-    """
 
-    latest = get_latest_scan()
+    findings = get_findings(
 
-    if latest is None:
-        raise HTTPException(
-            status_code=404,
-            detail="No scan is available. Start a scan first.",
-        )
+        db=db,
 
-    findings = latest["result"].get("findings", [])
+        scan_id=scan_id,
 
-    filtered = filter_findings(
-        findings=findings,
         severity=severity,
+
         status=status,
+
         resource_type=resource_type,
+
     )
 
+    return [
+
+        {
+
+            "finding_id": item.finding_id,
+
+            "scan_id": item.scan_id,
+
+            "check_id": item.check_id,
+
+            "title": item.title,
+
+            "resource_name": item.resource_name,
+
+            "resource_type": item.resource_type,
+
+            "resource_arn": item.resource_arn,
+
+            "severity": item.severity,
+
+            "status": item.status,
+
+            "risk_points": item.risk_points,
+
+            "description": item.description,
+
+            "evidence": item.evidence,
+
+            "recommendation": item.recommendation,
+
+            "created_at": item.created_at,
+
+            "updated_at": item.updated_at,
+
+        }
+
+        for item in findings
+
+    ]
+
+
+@router.patch("/{finding_id}/status")
+def change_finding_status(
+
+    finding_id: str,
+
+    request: FindingStatusUpdate,
+
+    db: Session = Depends(get_db),
+
+):
+
+    new_status = request.status.lower()
+
+    if new_status not in ALLOWED_STATUSES:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid finding status.",
+        )
+
+    finding = update_finding_status(
+
+        db=db,
+
+        finding_id=finding_id,
+
+        new_status=new_status,
+
+    )
+
+    if not finding:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Finding not found.",
+        )
+
     return {
-        "scan_id": latest["scan_id"],
-        "total_findings": len(filtered),
-        "filters": {
-            "severity": severity,
-            "status": status,
-            "resource_type": resource_type,
-        },
-        "findings": filtered,
+
+        "message": "Finding status updated successfully.",
+
+        "finding_id": finding.finding_id,
+
+        "scan_id": finding.scan_id,
+
+        "status": finding.status,
+
+        "updated_at": finding.updated_at,
+
     }

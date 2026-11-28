@@ -78,3 +78,23 @@ export function getFindings(filters = {}) {
         `/api/findings${query ? `?${query}` : ""}`
     );
 }
+
+export async function getScanHistory(limit = 50) {
+    return apiRequest(`/api/scan/history?limit=${limit}`);
+}
+
+
+export async function updateFindingStatus(
+    findingId,
+    status
+) {
+    return apiRequest(
+        `/api/findings/${encodeURIComponent(findingId)}/status`,
+        {
+            method: "PATCH",
+            body: JSON.stringify({
+                status,
+            }),
+        }
+    );
+}

@@ -23,7 +23,7 @@ import StatCard from "../components/StatCard";
 import RiskCard from "../components/RiskCard";
 import FindingsTable from "../components/FindingsTable";
 import FindingDetails from "../components/FindingDetails";
-
+import ScanHistory from "../components/ScanHistory";
 
 export default function Dashboard({ activePage }) {
     const [profileName, setProfileName] = useState("iam-analyzer");
@@ -307,10 +307,10 @@ export default function Dashboard({ activePage }) {
                     <div className="connection-status">
                         <span
                             className={`status-dot ${connectionStatus === "connected"
-                                    ? "connected"
-                                    : connectionStatus === "failed"
-                                        ? "failed"
-                                        : ""
+                                ? "connected"
+                                : connectionStatus === "failed"
+                                    ? "failed"
+                                    : ""
                                 }`}
                         />
 
