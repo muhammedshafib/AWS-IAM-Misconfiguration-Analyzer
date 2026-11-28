@@ -1,46 +1,78 @@
-
 # AWS IAM Misconfiguration Analyzer
 
-A local web application that collects AWS IAM configuration data, analyzes potential security misconfigurations, calculates risk scores, and generates security reports.
+An automated security assessment tool that identifies common AWS Identity and Access Management (IAM) misconfigurations through a web-based dashboard.
 
-## Features
+The application connects to an AWS account using user-provided AWS credentials, collects IAM configuration information, analyzes potential security risks, displays findings, and generates downloadable security reports.
 
-- AWS connection using credentials entered in the frontend.
-- AWS IAM user, role, group, policy, and access-key collection.
-- IAM security analysis and risk scoring.
-- Security findings with severity and remediation recommendations.
-- Scan history while the backend process is running.
-- CSV, JSON, and HTML report downloads.
-- React dashboard and FastAPI backend.
-- In-memory SQLite storage.
+## 1. Project Features
 
-Detection coverage depends on the rules implemented in the analyzer. Review the analyzer source code and tests to confirm which checks are supported.
+### AWS Account Connection
 
-## Technology
+- Enter AWS Access Key ID.
+- Enter AWS Secret Access Key.
+- Select AWS Region.
+- Optionally enter an AWS Session Token.
+- Test AWS connection before starting a scan.
+- Verify AWS identity using AWS STS.
 
-| Technology | Purpose |
-|---|---|
-| Python | Backend |
-| FastAPI | REST API |
-| Boto3 | AWS integration |
-| React | Frontend |
-| Vite | Frontend development |
-| SQLite in-memory | Temporary scan storage |
-| SQLAlchemy | Database operations |
-| Pydantic | Input validation |
-| Pytest | Backend tests |
+### IAM Security Analysis
 
-## Prerequisites
+The analyzer checks for common IAM security issues, including:
 
-Install:
+- Over-privileged IAM users and roles.
+- Administrator access.
+- Wildcard permissions (`*`).
+- Unrestricted `iam:PassRole` permissions.
+- Risky IAM role trust policies.
+- Direct user policy attachments.
+- Inline IAM policies.
+- Missing MFA configuration.
+- Inactive IAM users.
+- Old access keys.
+- Other supported IAM policy and configuration risks.
 
-- Python 3.10 or later
-- Node.js and npm
-- Git
-- An AWS account
-- An authorized AWS IAM identity
+*The checks available depend on the analyzer implementation and the permissions of the AWS scanning identity.*
 
-Check installations:
+### Security Reports
+
+Download scan reports in:
+
+- CSV format.
+- JSON format.
+- HTML format.
+
+### Dashboard
+
+- View scan results.
+- View security findings.
+- Review risk levels and risk scores.
+- View scan history.
+- Download reports.
+
+## 2. Technologies Used
+
+| Component           | Technology                       |
+| ------------------- | -------------------------------- |
+| Backend             | Python                           |
+| Backend Framework   | FastAPI                          |
+| AWS Integration     | Boto3                            |
+| Frontend            | React                            |
+| Frontend Build Tool | Vite                             |
+| Database            | SQLite (in-memory configuration) |
+| Testing             | Pytest                           |
+| Version Control     | Git and GitHub                   |
+
+## 3. System Requirements
+
+Install the following software before starting:
+
+1. Python 3.10 or a compatible version supported by the project dependencies.
+2. Node.js and npm.
+3. Git.
+4. Visual Studio Code (recommended).
+5. An AWS account for performing actual IAM scans.
+
+Check the installations:
 
 ```powershell
 python --version
@@ -49,160 +81,332 @@ npm --version
 git --version
 ```
 
-AWS CLI configuration is not required by this version.
+## 4. Download the Project from GitHub
 
-## Project Setup
+Open PowerShell or the VS Code terminal.
 
 Clone the repository:
 
 ```powershell
 git clone https://github.com/muhammedshafib/AWS-IAM-Misconfiguration-Analyzer.git
+```
+
+Move into the project folder:
+
+```powershell
 cd AWS-IAM-Misconfiguration-Analyzer
 ```
 
-### Backend
+## 5. Backend Installation
+
+Open a terminal in the project root.
+
+Move into the backend folder:
 
 ```powershell
 cd backend
+```
+
+Create a Python virtual environment:
+
+```powershell
 python -m venv venv
+```
+
+Activate the virtual environment:
+
+```powershell
+.\venv\Scripts\Activate.ps1 -- windows
+source .venv/bin/activate -- Linux or macOS
+```
+
+If PowerShell blocks activation, run this command for the current terminal session:
+
+```powershell
+For Windows :-
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Activate again:
+
+```powershell
 .\venv\Scripts\Activate.ps1
+```
+
+Install the backend dependencies:
+
+```powershell
 pip install -r requirements.txt
 ```
 
-Start the backend:
+## 6. Start the Backend Server
+
+Make sure you are inside the `backend` folder and the virtual environment is activated.
+
+Run:
 
 ```powershell
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Backend:
+If successful, the backend server will be available at:
 
-http://127.0.0.1:8000
+**Backend:**
 
-API documentation:
+[http://127.0.0.1:8000](http://127.0.0.1:8000)
 
-http://127.0.0.1:8000/docs
+**API documentation:**
 
-Health check:
+[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-http://127.0.0.1:8000/health
+**Health check:**
 
-### Frontend
+[http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 
-Open another PowerShell terminal:
+Keep this terminal running.
+
+## 7. Frontend Installation
+
+Open a second terminal in Visual Studio Code.
+
+Move to the frontend folder from the project root:
 
 ```powershell
 cd frontend
+```
+
+Install frontend dependencies:
+
+```powershell
 npm install
 ```
 
-Create `frontend/.env` if required:
+Build the frontend to check for compilation errors:
 
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
+```powershell
+npm run build
 ```
 
-Start the frontend:
+Start the frontend development server:
 
 ```powershell
 npm run dev
 ```
 
-Open:
+Open the application in your browser:
 
-http://localhost:5173
+[http://localhost:5173](http://localhost:5173)
 
-## Using the Application
+Keep the frontend terminal running.
 
-1. Open the IAM Scanner page.
-2. Enter the AWS Access Key ID.
-3. Enter the AWS Secret Access Key.
-4. Select the AWS Region.
-5. Enter a Session Token only when using temporary AWS credentials.
-6. Test the AWS connection.
-7. Start the IAM scan.
-8. Review findings and risk information.
-9. Download the scan report in CSV, JSON, or HTML format.
+## 8. Connect Your AWS Account
 
-Use a dedicated IAM identity with only the permissions required by the collector. Do not use AWS root credentials.
+After opening the application:
 
-## API Endpoints
+1. Navigate to the AWS connection or scan page.
+2. Enter your AWS Access Key ID.
+3. Enter your AWS Secret Access Key.
+4. Select your AWS Region.
+5. Enter a Session Token if you are using temporary AWS credentials.
+6. Click **Test AWS Connection**.
+7. Wait for the connection verification result.
+8. If the connection succeeds, click **Start IAM Scan**.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | Backend health |
-| POST | `/api/connection/test` | Verify AWS credentials |
-| POST | `/api/scan/start` | Start IAM scan |
-| GET | `/api/scan/latest` | Latest scan |
-| GET | `/api/scan/history` | Scan history |
-| GET | `/api/scan/{scan_id}` | Specific scan |
-| GET | `/api/findings` | Security findings |
-| PATCH | `/api/findings/{finding_id}/status` | Update finding status |
-| GET | `/api/reports/{scan_id}?format=csv` | CSV report |
-| GET | `/api/reports/{scan_id}?format=json` | JSON report |
-| GET | `/api/reports/{scan_id}?format=html` | HTML report |
+### Important AWS Credential Security
 
-## Report Downloads
+- Never use AWS root account access keys.
+- Create a dedicated IAM scanning identity.
+- Give that identity only the read permissions needed for the implemented checks.
+- Never share your AWS Secret Access Key.
+- Never commit AWS credentials to GitHub.
+- Do not save real credentials in source code, `.env` files, Git commits, or screenshots.
+- Use temporary AWS credentials with a session token when possible.
 
-Reports are generated from saved scan results.
+The application sends credentials to its local backend to create a Boto3 session. The described implementation does not intentionally save those credentials in the database. Run it locally and do not expose the backend publicly.
 
-Supported formats:
+## 9. Run an IAM Security Scan
 
-- CSV: spreadsheet-compatible finding data.
-- JSON: structured scan and finding information.
-- HTML: standalone browser-readable report.
+After a successful AWS connection:
 
-Example:
+1. Open the scan page.
+2. Enter your AWS credentials.
+3. Test the connection.
+4. Start the IAM scan.
+5. Wait for the collection and analysis process.
+6. Review the dashboard results.
+7. Open the findings section.
+8. Review each finding and its recommended remediation.
 
-```text
-http://127.0.0.1:8000/api/reports/latest?format=json
-```
+The scanner uses AWS IAM information collected through Boto3 and analyzes the collected configuration for supported security issues.
 
-## Database
+## 10. Download Security Reports
 
-The application uses SQLite in-memory storage.
+After a scan has completed, open the report download section.
 
-Scan history and findings are available while the backend process is running. Stopping the backend clears the in-memory database.
+Choose the required report format:
 
-Refreshing the browser does not by itself clear the database.
+| Report | Purpose                                                 |
+| ------ | ------------------------------------------------------- |
+| CSV    | Review findings in spreadsheet applications             |
+| JSON   | Use structured scan results for further processing      |
+| HTML   | View a readable security assessment report in a browser |
 
-## Security
+The reports contain information from the completed scan, including supported finding details and risk information.
 
-- Only scan AWS accounts for which you have authorization.
-- Do not use AWS root credentials.
-- Never commit AWS keys, secret keys, or session tokens to GitHub.
-- The frontend holds credentials temporarily in React memory.
-- The backend must run on `127.0.0.1` for this local-development version.
-- Do not expose this version to the public internet.
-- Local HTTP does not provide encryption against other local processes.
-- Production deployment requires HTTPS, proper authentication and authorization, and a secure credential strategy.
-- Review findings before changing AWS permissions.
+## 11. Run Backend Tests
 
-## Testing
+Open another terminal.
 
-Backend:
+Move into the backend folder:
 
 ```powershell
 cd backend
+```
+
+Activate the virtual environment:
+
+```powershell
 .\venv\Scripts\Activate.ps1
+```
+
+Run the tests:
+
+```powershell
 pytest -v
 ```
 
-Frontend:
+The tests check supported backend functionality, security behavior, risk analysis, and report generation.
+
+## 12. Common Problems and Solutions
+
+### Problem 1: Python is not recognized
+
+Check:
 
 ```powershell
-cd frontend
-npm run build
+python --version
 ```
 
-## Limitations
+Install Python and ensure it is available in your system PATH.
 
-- Scan history is temporary.
-- Scans run synchronously.
-- AWS access depends on the permissions of the supplied identity.
-- Detection coverage depends on the implemented analyzer rules.
-- The application is intended for local development and demonstration, not production multi-user use.
+### Problem 2: Virtual environment activation is blocked
 
-## Disclaimer
+Run:
 
-This project is intended for authorized AWS IAM security assessment and educational purposes only.
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Then:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+### Problem 3: Backend dependency errors
+
+Run inside the backend folder:
+
+```powershell
+pip install -r requirements.txt
+```
+
+### Problem 4: Frontend dependency errors
+
+Run inside the frontend folder:
+
+```powershell
+npm install
+```
+
+### Problem 5: Frontend cannot connect to backend
+
+Check that:
+
+- The backend is running on port 8000.
+- The frontend is running on port 5173.
+- The backend health endpoint works.
+- The frontend API base URL points to `http://127.0.0.1:8000`.
+
+### Problem 6: AWS connection fails
+
+Check:
+
+- Access Key ID is correct.
+- Secret Access Key is correct.
+- Region is correct.
+- Session Token is valid when using temporary credentials.
+- The AWS identity has the required IAM read permissions.
+- The AWS credentials have not expired.
+
+### Problem 7: No scan findings appear
+
+Check whether the scan completed successfully, whether the AWS identity has permission to collect the required IAM information, and whether the configured analyzer checks apply to the account.
+
+## 13. Database Information
+
+The current project uses an in-memory SQLite database.
+
+Important limitations:
+
+- Database tables are initialized when the backend starts.
+- Scan history is stored in memory.
+- Scan history and findings are lost when the backend process stops.
+- Restarting the backend creates a fresh in-memory database.
+
+A persistent database can be introduced in a future version.
+
+## 14. Project Folder Structure
+
+```text
+AWS-IAM-Misconfiguration-Analyzer/
+│
+├── backend/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── api/
+│   │   ├── analyzer/
+│   │   ├── collector/
+│   │   ├── core/
+│   │   ├── database/
+│   │   ├── models/
+│   │   ├── repositories/
+│   │   ├── schemas/
+│   │   └── services/
+│   │
+│   ├── tests/
+│   └── requirements.txt
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   └── services/
+│   ├── package.json
+│   └── index.html
+│
+├── .gitignore
+└── README.md
+```
+
+## 15. Security Notice
+
+This project is intended for local development and security assessment.
+
+The backend is configured for local access and should not be exposed directly to the public internet.
+
+Before deploying this application in a production environment, implement proper user authentication, authorization, HTTPS, secure secret handling, and appropriate AWS credential management.
+
+Always perform AWS scans only on accounts and resources you are authorized to assess.
+
+## 16. GitHub Repository
+
+Source code:
+
+[https://github.com/muhammedshafib/AWS-IAM-Misconfiguration-Analyzer](https://github.com/muhammedshafib/AWS-IAM-Misconfiguration-Analyzer)
+
+## 17. Project Objective
+
+The objective of the AWS IAM Misconfiguration Analyzer is to help security analysts identify common AWS IAM security weaknesses, understand their associated risks, and generate reports that support security review and remediation.
+
+**Developed as an AWS Cloud Security and IAM Security Assessment Project.**
