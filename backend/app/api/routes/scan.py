@@ -1,13 +1,15 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-
 from app.schemas.scan import ScanRequest
 
 from app.collector.iam_collector import IAMCollector
-
-from app.collector.aws_connection import AWSConnectionError
+from app.collector.aws_connection import (
+    AWSConnection,
+    AWSConnectionError,
+)
 
 from app.analyzer.risk_engine import evaluate_scan
 
@@ -26,23 +28,14 @@ router = APIRouter(
 
 
 def format_scan(scan):
-
     if not scan:
-
         return None
 
     return {
-
         "scan_id": scan.scan_id,
-
         "status": scan.status,
-
-        "timestamp": (
-            scan.completed_at or scan.started_at
-        ),
-
+        "timestamp": scan.completed_at or scan.started_at,
         "profile_name": scan.profile_name,
-
         "result": scan.result_data or {},
     }
 
@@ -52,39 +45,43 @@ def start_scan(
     request: ScanRequest,
     db: Session = Depends(get_db),
 ):
-
     try:
+        # Build a temporary AWS connection from the request.
+        aws_connection = AWSConnection(
+            access_key_id=request.access_key_id,
+            secret_access_key=request.get_secret(),
+            region=request.region,
+            session_token=request.get_session_token(),
+        )
 
-        # Collect AWS IAM information
+        # The collector uses the same authenticated session.
         collector = IAMCollector(
-            profile_name=request.profile_name
+            aws_connection=aws_connection
         )
 
         collected_data = collector.collect_all()
 
-        # Analyze collected data
-        analysis_result = evaluate_scan(
-            collected_data
-        )
+        # Run your existing IAM analysis and risk engine.
+        analysis_result = evaluate_scan(collected_data)
 
-        # Save result in SQLite memory
+        # Save only the scan results, never the AWS credentials.
+        account_id = collected_data["scan_metadata"]["account_id"]
+
         saved_scan = save_scan(
             db=db,
-            profile_name=request.profile_name,
+            profile_name=f"account-{account_id}",
             result=analysis_result,
         )
 
         return format_scan(saved_scan)
 
     except AWSConnectionError as error:
-
         raise HTTPException(
             status_code=400,
             detail=f"AWS connection failed: {str(error)}",
         )
 
     except Exception:
-
         raise HTTPException(
             status_code=500,
             detail="Scan failed. Check backend logs.",
@@ -92,14 +89,10 @@ def start_scan(
 
 
 @router.get("/latest")
-def latest_scan(
-    db: Session = Depends(get_db),
-):
-
+def latest_scan(db: Session = Depends(get_db)):
     scan = get_latest_scan(db)
 
     if not scan:
-
         raise HTTPException(
             status_code=404,
             detail="No scans found.",
@@ -113,41 +106,26 @@ def scan_history(
     limit: int = 50,
     db: Session = Depends(get_db),
 ):
-
     if limit < 1 or limit > 100:
-
         raise HTTPException(
             status_code=400,
             detail="Limit must be between 1 and 100.",
         )
 
-    scans = get_scan_history(
-        db,
-        limit=limit,
-    )
+    scans = get_scan_history(db, limit=limit)
 
     return [
-
         {
             "scan_id": scan.scan_id,
-
             "profile_name": scan.profile_name,
-
             "status": scan.status,
-
             "started_at": scan.started_at,
-
             "completed_at": scan.completed_at,
-
             "total_findings": scan.total_findings,
-
             "risk_score": scan.risk_score,
-
             "risk_level": scan.risk_level,
         }
-
         for scan in scans
-
     ]
 
 
@@ -156,14 +134,9 @@ def scan_by_id(
     scan_id: str,
     db: Session = Depends(get_db),
 ):
-
-    scan = get_scan_by_id(
-        db,
-        scan_id,
-    )
+    scan = get_scan_by_id(db, scan_id)
 
     if not scan:
-
         raise HTTPException(
             status_code=404,
             detail="Scan not found.",
