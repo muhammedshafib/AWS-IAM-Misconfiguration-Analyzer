@@ -6,9 +6,18 @@ SEVERITY_LEVELS = {
     "informational": 1,
 }
 
+# Risk points assigned to each finding.
+SEVERITY_POINTS = {
+    "critical": 25,
+    "high": 15,
+    "medium": 8,
+    "low": 3,
+    "informational": 1,
+}
+
 
 def normalize_severity(severity: str) -> str:
-    value = severity.lower().strip()
+    value = str(severity).lower().strip()
 
     if value not in SEVERITY_LEVELS:
         return "informational"
@@ -19,5 +28,12 @@ def normalize_severity(severity: str) -> str:
 def severity_rank(severity: str) -> int:
     return SEVERITY_LEVELS.get(
         normalize_severity(severity),
-        1
+        1,
+    )
+
+
+def severity_points(severity: str) -> int:
+    return SEVERITY_POINTS.get(
+        normalize_severity(severity),
+        1,
     )
