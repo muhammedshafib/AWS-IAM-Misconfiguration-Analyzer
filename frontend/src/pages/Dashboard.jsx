@@ -1,3 +1,5 @@
+import ReportDownload from "../components/ReportDownload";
+import AWSConnectionForm from "../components/AWSConnectionForm";
 import { useEffect, useMemo, useState } from "react";
 import {
     Activity,
@@ -25,8 +27,16 @@ import FindingsTable from "../components/FindingsTable";
 import FindingDetails from "../components/FindingDetails";
 import ScanHistory from "../components/ScanHistory";
 
+
 export default function Dashboard({ activePage }) {
-    const [profileName, setProfileName] = useState("iam-analyzer");
+    const [credentials, setCredentials] = useState({
+        access_key_id: "",
+        secret_access_key: "",
+        region: "ap-south-1",
+        session_token: "",
+    });
+
+    const [connectionDetails, setConnectionDetails] = useState(null);
 
     const [scan, setScan] = useState(null);
     const [findings, setFindings] = useState([]);
@@ -67,11 +77,16 @@ export default function Dashboard({ activePage }) {
         setBusy(true);
         setError("");
         setMessage("");
+        setConnectionDetails(null);
 
         try {
-            await testAWSConnection(profileName);
+            const response = await testAWSConnection({
+                ...credentials,
+                session_token: credentials.session_token || null,
+            });
 
             setConnectionStatus("connected");
+            setConnectionDetails(response.data);
             setMessage("AWS connection verified successfully.");
         } catch (err) {
             setConnectionStatus("failed");
@@ -82,19 +97,32 @@ export default function Dashboard({ activePage }) {
     }
 
     async function handleStartScan() {
+        if (
+            !credentials.access_key_id.trim() ||
+            !credentials.secret_access_key ||
+            !credentials.region
+        ) {
+            setError("Enter your AWS credentials in the Scan page first.");
+            return;
+        }
+
         setBusy(true);
         setError("");
         setMessage("");
         setSelectedFinding(null);
 
         try {
-            const response = await startIAMScan(profileName);
+            const response = await startIAMScan({
+                ...credentials,
+                session_token: credentials.session_token || null,
+            });
 
             setScan(response);
             setFindings(response.result?.findings || []);
             setConnectionStatus("connected");
             setMessage("IAM security scan completed successfully.");
         } catch (err) {
+            setConnectionStatus("failed");
             setError(err.message);
         } finally {
             setBusy(false);
@@ -166,6 +194,8 @@ export default function Dashboard({ activePage }) {
 
                             {busy ? "Scanning AWS..." : "Start New Scan"}
                         </button>
+                        { /*Add your Report Download component here*/}
+                        <ReportDownload scanId={scan?.scan_id} />
                     </section>
 
                     <RiskCard risk={risk} />
@@ -242,6 +272,7 @@ export default function Dashboard({ activePage }) {
                             <span className="eyebrow">SECURITY ANALYSIS</span>
                             <h2>All Security Findings</h2>
                         </div>
+                        <ReportDownload scanId={scan?.scan_id} />
                     </div>
 
                     <FindingFilters
@@ -259,72 +290,15 @@ export default function Dashboard({ activePage }) {
             )}
 
             {activePage === "scan" && (
-                <section className="panel scan-panel">
-                    <span className="eyebrow">AWS IAM ASSESSMENT</span>
-                    <h2>Start a Security Scan</h2>
-
-                    <p>
-                        Connect using a locally configured AWS CLI profile.
-                        The analyzer uses the backend AWS credentials and
-                        performs read-only assessment operations.
-                    </p>
-
-                    <label className="field-label">
-                        AWS CLI Profile Name
-                    </label>
-
-                    <input
-                        className="text-input"
-                        value={profileName}
-                        onChange={(event) => setProfileName(event.target.value)}
-                        placeholder="iam-analyzer"
-                    />
-
-                    <div className="scan-actions">
-                        <button
-                            className="secondary-button"
-                            onClick={handleConnectionTest}
-                            disabled={busy || !profileName.trim()}
-                        >
-                            <Cloud size={17} />
-                            Test AWS Connection
-                        </button>
-
-                        <button
-                            className="primary-button"
-                            onClick={handleStartScan}
-                            disabled={busy || !profileName.trim()}
-                        >
-                            {busy ? (
-                                <RefreshCw className="spin" size={17} />
-                            ) : (
-                                <Play size={17} />
-                            )}
-                            {busy ? "Scanning..." : "Start Scan"}
-                        </button>
-                    </div>
-
-                    <div className="connection-status">
-                        <span
-                            className={`status-dot ${connectionStatus === "connected"
-                                ? "connected"
-                                : connectionStatus === "failed"
-                                    ? "failed"
-                                    : ""
-                                }`}
-                        />
-
-                        AWS connection: {connectionStatus}
-                    </div>
-
-                    {scan && (
-                        <div className="last-scan">
-                            <Activity size={17} />
-                            Last scan: {scan.created_at}
-                            <span>{scan.scan_status}</span>
-                        </div>
-                    )}
-                </section>
+                <AWSConnectionForm
+                    credentials={credentials}
+                    setCredentials={setCredentials}
+                    connectionStatus={connectionStatus}
+                    busy={busy}
+                    onTestConnection={handleConnectionTest}
+                    onStartScan={handleStartScan}
+                    connectionDetails={connectionDetails}
+                />
             )}
 
             {activePage === "settings" && (
@@ -332,12 +306,13 @@ export default function Dashboard({ activePage }) {
                     <span className="eyebrow">CONFIGURATION</span>
                     <h2>Application Settings</h2>
                     <p>
-                        Backend URL is configured through the frontend
-                        environment variable VITE_API_BASE_URL.
+                        Enter AWS credentials directly in the Scan page.
+                        The application uses them temporarily to connect to AWS.
                     </p>
+
                     <p>
-                        AWS credentials are managed by the backend AWS
-                        credential provider chain, not by this page.
+                        Credentials are not stored in the scan database or browser storage.
+                        They are cleared when the Dashboard component is unloaded.
                     </p>
                 </section>
             )}
