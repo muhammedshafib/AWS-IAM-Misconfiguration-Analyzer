@@ -1,26 +1,21 @@
 # Python
+venv/
 __pycache__/
 *.pyc
-venv/
+.pytest_cache/
+
+# Environment secrets
 .env
-.env.*
-!.env.example
-
-# Database
-*.db
-*.sqlite3
-
-# Logs
-logs/*
-!logs/.gitkeep
+*.env
 
 # Frontend
 node_modules/
 dist/
 
-# Testing
-.pytest_cache/
-.coverage
+# Database files
+*.db
+*.sqlite
+*.sqlite3
 
 # IDE
 .vscode/
@@ -29,3 +24,13 @@ dist/
 # Operating system
 .DS_Store
 Thumbs.db
+.env
+*.env
+venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+*.db
+*.sqlite
+*.sqlite3
