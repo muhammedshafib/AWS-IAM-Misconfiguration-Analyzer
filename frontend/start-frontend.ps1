@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 
 Write-Host "Starting IAM Analyzer Frontend..." -ForegroundColor Cyan
 
-Set-Location "$PSScriptRoot\frontend"
+Set-Location "$PSScriptRoot"
 
 if (!(Test-Path "package.json")) {
     Write-Host "ERROR: package.json not found." -ForegroundColor Red
