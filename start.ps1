@@ -43,14 +43,27 @@ else {
     $backendCommand = @'
 $ErrorActionPreference = "Stop"
 Set-Location "__BACKEND_DIR__"
+
 if (!(Test-Path ".\venv\Scripts\python.exe")) {
     Write-Host "Creating Python virtual environment..." -ForegroundColor Cyan
     python -m venv venv
     if ($LASTEXITCODE -ne 0) { throw "Could not create the Python virtual environment." }
 }
-Write-Host "Checking/installing backend packages..." -ForegroundColor Cyan
-& ".\venv\Scripts\python.exe" -m pip install -r requirements.txt
-if ($LASTEXITCODE -ne 0) { throw "Backend dependency installation failed." }
+
+$requirementsHash = (Get-FileHash "requirements.txt" -Algorithm SHA256).Hash
+$hashFile = ".requirements-installed-hash"
+$installedHash = if (Test-Path $hashFile) { (Get-Content $hashFile -Raw).Trim() } else { "" }
+
+if ($installedHash -ne $requirementsHash) {
+    Write-Host "Installing/updating backend packages..." -ForegroundColor Cyan
+    & ".\venv\Scripts\python.exe" -m pip install -r requirements.txt
+    if ($LASTEXITCODE -ne 0) { throw "Backend dependency installation failed." }
+    Set-Content -Path $hashFile -Value $requirementsHash
+}
+else {
+    Write-Host "Backend dependencies are already installed." -ForegroundColor Green
+}
+
 Write-Host "Starting FastAPI at http://127.0.0.1:8000" -ForegroundColor Green
 & ".\venv\Scripts\python.exe" -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 '@
