@@ -68,9 +68,7 @@ Install the following software before starting:
 
 1. Python 3.10 or a compatible version supported by the project dependencies.
 2. Node.js and npm.
-3. Git.
-4. Visual Studio Code (recommended).
-5. An AWS account for performing actual IAM scans.
+3. An AWS account for performing actual IAM scans.
 
 Check the installations:
 
@@ -78,12 +76,11 @@ Check the installations:
 python --version
 node --version
 npm --version
-git --version
 ```
 
 ## 4. Download the Project from GitHub
 
-Open PowerShell or the VS Code terminal.
+Open PowerShell or terminal.
 
 Clone the repository:
 
@@ -121,12 +118,6 @@ Windows :-
 .\venv\Scripts\Activate.ps1
 ```
 
-Linux or macOS :-
-
-```powershell
-source .venv/bin/activate
-```
-
 If PowerShell blocks activation, run this command for the current terminal session:
 
 For Windows :-
@@ -139,6 +130,12 @@ Activate again:
 
 ```powershell
 .\venv\Scripts\Activate.ps1
+```
+
+Linux or macOS :-
+
+```powershell
+source .venv/bin/activate
 ```
 
 Install the backend dependencies:
@@ -175,30 +172,12 @@ Keep this terminal running.
 
 ## 7. Frontend Installation
 
-Open a second terminal in Visual Studio Code.
-
-Move to the frontend folder from the project root:
-
-```powershell
-cd frontend
-```
-
-Install frontend dependencies:
-
-```powershell
-npm install
-```
-
-Build the frontend to check for compilation errors:
-
-```powershell
-npm run build
-```
+Open a second terminal
 
 Start the frontend development server:
 
 ```powershell
-npm run dev
+.\start-frontend.ps1
 ```
 
 Open the application in your browser:
@@ -319,15 +298,7 @@ Run inside the backend folder:
 pip install -r requirements.txt
 ```
 
-### Problem 4: Frontend dependency errors
-
-Run inside the frontend folder:
-
-```powershell
-npm install
-```
-
-### Problem 5: Frontend cannot connect to backend
+### Problem 4: Frontend cannot connect to backend
 
 Check that:
 
@@ -380,20 +351,38 @@ AWS-IAM-Misconfiguration-Analyzer/
 │   │   ├── models/
 │   │   ├── repositories/
 │   │   ├── schemas/
-│   │   └── services/
+|   |   ├── services/
+│   │   └── utils/
 │   │
 │   ├── tests/
-│   └── requirements.txt
+|   |   ├── test_policy_analyzer.py
+│   │   └── test_report_service.py
+|   ├── .env.example
+|   ├── requirements.txt
+|   ├── test_analyzer.py
+|   ├── test_complete_analysis.py
+|   ├── test_database.py
+|   ├── test_iam_collection.py
+|   ├── test_risk_engine.py
+│   └── test_security.py
 │
 ├── frontend/
+│   ├── public/
 │   ├── src/
+│   │   ├── assets/
 │   │   ├── components/
 │   │   ├── pages/
-│   │   └── services/
+│   │   ├── services/
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── main.jsx
 │   ├── package.json
+│   ├── package-lock.json
 │   └── index.html
 │
 ├── .gitignore
+├── requirements.txt
+├── start-frontend.ps1
 └── README.md
 ```
 
