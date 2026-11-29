@@ -190,7 +190,7 @@ Open the application in your browser:
 
 Keep the frontend terminal running.
 
-\-----------------------------------------------------------------------------------------------------------------
+
 
 ## 6. Linux Installation :-
 
@@ -286,7 +286,7 @@ Open the application in your browser:
 
 [http://localhost:5173](http://localhost:5173)
 
-\-----------------------------------------------------------------------------------------------------------------
+
 
 ## 7. Connect Your AWS Account
 
