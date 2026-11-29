@@ -94,9 +94,17 @@ Move into the project folder:
 cd AWS-IAM-Misconfiguration-Analyzer
 ```
 
-## 5. Backend Installation
+## 5.Windows Installation :-
 
-Open a terminal in the project root.
+Method 1 :-
+
+Open PowerShell :-&#x20;
+
+```powershell
+python start.py
+```
+
+Method 2 :-
 
 Move into the backend folder:
 
@@ -112,15 +120,11 @@ python -m venv venv
 
 Activate the virtual environment:
 
-Windows :-
-
 ```powershell
 .\venv\Scripts\Activate.ps1
 ```
 
 If PowerShell blocks activation, run this command for the current terminal session:
-
-For Windows :-
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
@@ -132,19 +136,13 @@ Activate again:
 .\venv\Scripts\Activate.ps1
 ```
 
-Linux or macOS :-
-
-```powershell
-source .venv/bin/activate
-```
-
 Install the backend dependencies:
 
 ```powershell
 pip install -r requirements.txt
 ```
 
-## 6. Start the Backend Server
+### Backend Server :
 
 Make sure you are inside the `backend` folder and the virtual environment is activated.
 
@@ -170,9 +168,15 @@ If successful, the backend server will be available at:
 
 Keep this terminal running.
 
-## 7. Frontend Installation
+### Frontend Server :
 
 Open a second terminal
+
+Move into the frontend folder:
+
+```powershell
+cd frontend
+```
 
 Start the frontend development server:
 
@@ -186,7 +190,105 @@ Open the application in your browser:
 
 Keep the frontend terminal running.
 
-## 8. Connect Your AWS Account
+\-----------------------------------------------------------------------------------------------------------------
+
+## 6. Linux Installation :-
+
+Method 1 :-
+
+Open Terminal :-&#x20;
+
+```powershell
+python start.py
+```
+
+Method 2 :-
+
+Move into the backend folder:
+
+```powershell
+cd backend
+```
+
+Create a Python virtual environment:
+
+```powershell
+python -m venv venv
+```
+
+Activate the virtual environment:
+
+```powershell
+source venv/bin/Activate
+```
+
+Install the backend dependencies:
+
+```powershell
+pip install -r requirements.txt
+```
+
+### Backend Server :
+
+Make sure you are inside the `backend` folder and the virtual environment is activated.
+
+Run:
+
+```powershell
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+If successful, the backend server will be available at:
+
+**Backend:**
+
+[http://127.0.0.1:8000](http://127.0.0.1:8000)
+
+**API documentation:**
+
+[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+
+**Health check:**
+
+[http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
+
+Keep this terminal running.
+
+### Frontend Server :
+
+Open a second terminal
+
+Move into the frontend folder:
+
+```powershell
+cd frontend
+```
+
+Here frontend start with npm :-
+
+```powershell
+npm install
+```
+
+Check frontend directory is ok :
+
+```powershell
+npm run build
+```
+
+To start :-
+
+```powershell
+npm run dev
+```
+
+Open the application in your browser:
+
+[http://localhost:5173](http://localhost:5173)
+
+\-----------------------------------------------------------------------------------------------------------------
+
+## 7. Connect Your AWS Account
 
 After opening the application:
 
@@ -211,7 +313,7 @@ After opening the application:
 
 The application sends credentials to its local backend to create a Boto3 session. The described implementation does not intentionally save those credentials in the database. Run it locally and do not expose the backend publicly.
 
-## 9. Run an IAM Security Scan
+## 8. Run an IAM Security Scan
 
 After a successful AWS connection:
 
@@ -226,7 +328,7 @@ After a successful AWS connection:
 
 The scanner uses AWS IAM information collected through Boto3 and analyzes the collected configuration for supported security issues.
 
-## 10. Download Security Reports
+## 9. Download Security Reports
 
 After a scan has completed, open the report download section.
 
@@ -240,7 +342,7 @@ Choose the required report format:
 
 The reports contain information from the completed scan, including supported finding details and risk information.
 
-## 11. Run Backend Tests
+## 10. Run Backend Tests
 
 Open another terminal.
 
@@ -264,7 +366,7 @@ pytest -v
 
 The tests check supported backend functionality, security behavior, risk analysis, and report generation.
 
-## 12. Common Problems and Solutions
+## 11. Common Problems and Solutions
 
 ### Problem 1: Python is not recognized
 
@@ -322,7 +424,7 @@ Check:
 
 Check whether the scan completed successfully, whether the AWS identity has permission to collect the required IAM information, and whether the configured analyzer checks apply to the account.
 
-## 13. Database Information
+## 12. Database Information
 
 The current project uses an in-memory SQLite database.
 
@@ -335,7 +437,7 @@ Important limitations:
 
 A persistent database can be introduced in a future version.
 
-## 14. Project Folder Structure
+## 13. Project Folder Structure
 
 ```text
 AWS-IAM-Misconfiguration-Analyzer/
@@ -378,15 +480,16 @@ AWS-IAM-Misconfiguration-Analyzer/
 │   │   └── main.jsx
 │   ├── package.json
 │   ├── package-lock.json
+│   ├── start-frontend.ps1
 │   └── index.html
 │
 ├── .gitignore
 ├── requirements.txt
-├── start-frontend.ps1
+├── start.py
 └── README.md
 ```
 
-## 15. Security Notice
+## 14. Security Notice
 
 This project is intended for local development and security assessment.
 
@@ -396,13 +499,13 @@ Before deploying this application in a production environment, implement proper 
 
 Always perform AWS scans only on accounts and resources you are authorized to assess.
 
-## 16. GitHub Repository
+## 15. GitHub Repository
 
 Source code:
 
 [https://github.com/muhammedshafib/AWS-IAM-Misconfiguration-Analyzer](https://github.com/muhammedshafib/AWS-IAM-Misconfiguration-Analyzer)
 
-## 17. Project Objective
+## 16. Project Objective
 
 The objective of the AWS IAM Misconfiguration Analyzer is to help security analysts identify common AWS IAM security weaknesses, understand their associated risks, and generate reports that support security review and remediation.
 
