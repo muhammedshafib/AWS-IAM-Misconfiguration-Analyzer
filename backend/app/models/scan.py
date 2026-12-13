@@ -24,6 +24,13 @@ class Scan(Base):
         index=True,
     )
 
+        # Hash of the browser session that created this scan.
+    owner_id = Column(
+        String(64),
+        nullable=False,
+        index=True,
+    )
+
     # AWS profile (default used when scanning with direct credentials)
     profile_name = Column(
         String(100),

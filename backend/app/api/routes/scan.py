@@ -3,6 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.session import get_owner_id, get_or_create_owner_id
 from app.database.connection import get_db
 from app.schemas.scan import ScanRequest
 
@@ -47,6 +48,7 @@ def format_scan(scan):
 def start_scan(
     request: ScanRequest,
     db: Session = Depends(get_db),
+    owner_id: str = Depends(get_or_create_owner_id),
 ):
     try:
         # Build a temporary AWS connection from the request.
@@ -73,6 +75,7 @@ def start_scan(
         # Save only the scan results, never the AWS credentials.
         saved_scan = save_scan(
             db=db,
+            owner_id=owner_id,
             profile_name=f"account-{identity['account_id']}",
             result=analysis_result,
         )
@@ -96,8 +99,11 @@ def start_scan(
 
 
 @router.get("/latest")
-def latest_scan(db: Session = Depends(get_db)):
-    scan = get_latest_scan(db)
+def latest_scan(
+    db: Session = Depends(get_db),
+    owner_id: str | None = Depends(get_owner_id),
+):
+    scan = get_latest_scan(db, owner_id)
 
     if not scan:
         raise HTTPException(
@@ -112,6 +118,7 @@ def latest_scan(db: Session = Depends(get_db)):
 def scan_history(
     limit: int = 50,
     db: Session = Depends(get_db),
+    owner_id: str | None = Depends(get_owner_id),
 ):
     if limit < 1 or limit > 100:
         raise HTTPException(
@@ -119,7 +126,7 @@ def scan_history(
             detail="Limit must be between 1 and 100.",
         )
 
-    scans = get_scan_history(db, limit=limit)
+    scans = get_scan_history(db, owner_id, limit=limit)
 
     return [
         {
@@ -140,8 +147,9 @@ def scan_history(
 def scan_by_id(
     scan_id: str,
     db: Session = Depends(get_db),
+    owner_id: str | None = Depends(get_owner_id),
 ):
-    scan = get_scan_by_id(db, scan_id)
+    scan = get_scan_by_id(db, scan_id, owner_id)
 
     if not scan:
         raise HTTPException(

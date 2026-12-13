@@ -10,12 +10,16 @@ from app.models.finding import Finding
 
 def save_scan(
     db: Session,
+    owner_id: str,
     profile_name: str | None,
     result: dict,
 ):
     """
-    Save one completed scan and its findings.
+    Save one completed scan and its findings for one browser session.
     """
+
+    if not owner_id:
+        raise ValueError("owner_id is required to save a scan.")
 
     try:
 
@@ -44,6 +48,8 @@ def save_scan(
         scan = Scan(
 
             scan_id=scan_id,
+
+            owner_id=owner_id,
 
             profile_name=(
                 profile_name or "direct-credentials"
@@ -149,19 +155,34 @@ def save_scan(
 def get_scan_by_id(
     db: Session,
     scan_id: str,
+    owner_id: str | None,
 ):
+
+    # No session means the browser owns nothing.
+    if not owner_id:
+        return None
 
     return (
         db.query(Scan)
-        .filter(Scan.scan_id == scan_id)
+        .filter(
+            Scan.scan_id == scan_id,
+            Scan.owner_id == owner_id,
+        )
         .first()
     )
 
 
-def get_latest_scan(db: Session):
+def get_latest_scan(
+    db: Session,
+    owner_id: str | None,
+):
+
+    if not owner_id:
+        return None
 
     return (
         db.query(Scan)
+        .filter(Scan.owner_id == owner_id)
         .order_by(Scan.started_at.desc())
         .first()
     )
@@ -169,11 +190,16 @@ def get_latest_scan(db: Session):
 
 def get_scan_history(
     db: Session,
+    owner_id: str | None,
     limit: int = 50,
 ):
 
+    if not owner_id:
+        return []
+
     return (
         db.query(Scan)
+        .filter(Scan.owner_id == owner_id)
         .order_by(Scan.started_at.desc())
         .limit(limit)
         .all()
@@ -182,13 +208,22 @@ def get_scan_history(
 
 def get_findings(
     db: Session,
+    owner_id: str | None,
     scan_id: str | None = None,
     severity: str | None = None,
     status: str | None = None,
     resource_type: str | None = None,
 ):
 
-    query = db.query(Finding)
+    if not owner_id:
+        return []
+
+    # Join to the scan so only this browser's findings can match.
+    query = (
+        db.query(Finding)
+        .join(Scan, Scan.scan_id == Finding.scan_id)
+        .filter(Scan.owner_id == owner_id)
+    )
 
     if scan_id:
 
@@ -223,13 +258,22 @@ def get_findings(
 
 def update_finding_status(
     db: Session,
+    owner_id: str | None,
     finding_id: str,
     new_status: str,
 ):
 
+    if not owner_id:
+        return None
+
+    # Only a finding that belongs to this browser's scan can be changed.
     finding = (
         db.query(Finding)
-        .filter(Finding.finding_id == finding_id)
+        .join(Scan, Scan.scan_id == Finding.scan_id)
+        .filter(
+            Finding.finding_id == finding_id,
+            Scan.owner_id == owner_id,
+        )
         .order_by(Finding.created_at.desc())
         .first()
     )
@@ -244,7 +288,7 @@ def update_finding_status(
 
     # Also update the saved JSON result, otherwise the old
     # status comes back when the scan is loaded again
-    scan = get_scan_by_id(db, finding.scan_id)
+    scan = get_scan_by_id(db, finding.scan_id, owner_id)
 
     if scan and scan.result_data:
 

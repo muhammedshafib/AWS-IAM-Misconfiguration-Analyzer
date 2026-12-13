@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
     Download,
@@ -29,6 +28,7 @@ export default function ReportDownload({ scanId }) {
                 {
                     method: "GET",
                     cache: "no-store",
+                    credentials: "include",
                 }
             );
 

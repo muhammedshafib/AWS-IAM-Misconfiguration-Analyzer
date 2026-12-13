@@ -49,6 +49,8 @@ def test_scan_and_finding_creation():
 
             scan_id=scan_id,
 
+            owner_id="test-owner",
+
             profile_name="test-profile",
 
             status="completed",

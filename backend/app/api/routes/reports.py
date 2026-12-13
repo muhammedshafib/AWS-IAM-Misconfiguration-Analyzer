@@ -1,8 +1,8 @@
-
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.core.session import get_owner_id
 from app.database.connection import get_db
 from app.repositories.scan_repository import (
     get_scan_by_id,
@@ -27,11 +27,12 @@ def download_report(
     scan_id: str,
     format: str = "json",
     db: Session = Depends(get_db),
+    owner_id: str | None = Depends(get_owner_id),
 ):
     scan = (
-        get_latest_scan(db)
+        get_latest_scan(db, owner_id)
         if scan_id == "latest"
-        else get_scan_by_id(db, scan_id)
+        else get_scan_by_id(db, scan_id, owner_id)
     )
 
     if not scan:

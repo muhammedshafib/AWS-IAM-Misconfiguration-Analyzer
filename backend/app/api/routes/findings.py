@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.session import get_owner_id
 from app.database.connection import get_db
 
 from app.repositories.scan_repository import (
@@ -38,11 +39,15 @@ def list_findings(
 
     db: Session = Depends(get_db),
 
+    owner_id: str | None = Depends(get_owner_id),
+
 ):
 
     findings = get_findings(
 
         db=db,
+
+        owner_id=owner_id,
 
         scan_id=scan_id,
 
@@ -104,6 +109,8 @@ def change_finding_status(
 
     db: Session = Depends(get_db),
 
+    owner_id: str | None = Depends(get_owner_id),
+
 ):
 
     new_status = request.status.lower()
@@ -118,6 +125,8 @@ def change_finding_status(
     finding = update_finding_status(
 
         db=db,
+
+        owner_id=owner_id,
 
         finding_id=finding_id,
 
